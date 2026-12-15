@@ -14,6 +14,7 @@ import {
   listStock,
   resetDemoData,
   saveQuote,
+  setActiveAccountContext,
 } from './api';
 
 function installMemoryLocalStorage() {
@@ -51,6 +52,7 @@ describe('services/api', () => {
 
   beforeEach(async () => {
     rawStore = installMemoryLocalStorage();
+    setActiveAccountContext('acc-default', 'default');
     await resetDemoData();
   });
 
@@ -252,6 +254,24 @@ describe('services/api', () => {
         autoDeductStock: false,
       }),
     ).rejects.toThrow(DomainValidationError);
+  });
+
+  it('test_setActiveAccountContext_isolatesAccountsAndSupportsEmptyCleanAccount', async () => {
+    setActiveAccountContext('acc-limpa', 'empty');
+    expect(await listQuotes()).toHaveLength(0);
+    expect(await listSales()).toHaveLength(0);
+    expect(await listStock()).toHaveLength(0);
+    expect(await listCashFlow()).toHaveLength(0);
+
+    setActiveAccountContext('acc-cristal', 'cristal');
+    const cristalSales = await listSales();
+    expect(cristalSales.some((s) => s.code === 'VND-0101')).toBe(true);
+
+    // Conta padrão permanece isolada
+    setActiveAccountContext('acc-default', 'default');
+    const defaultSales = await listSales();
+    expect(defaultSales.some((s) => s.code === 'VND-0001')).toBe(true);
+    expect(defaultSales.some((s) => s.code === 'VND-0101')).toBe(false);
   });
 
   it('test_resetDemoData_whenModified_restoresInitialSeed', async () => {

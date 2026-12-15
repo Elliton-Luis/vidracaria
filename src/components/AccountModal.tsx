@@ -1,7 +1,7 @@
-import { Building2, Check, Plus, Trash2, Upload, Users, X } from 'lucide-react';
+import { Building2, Check, ShieldCheck, Trash2, Upload, User, UserPlus, Users, X } from 'lucide-react';
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { BRAND_ACCENT_COLORS, CompanyAccount } from '../services/accountStore';
+import { BRAND_ACCENT_COLORS, CompanyAccount, UserRoleType } from '../services/accountStore';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Input, Label } from './ui/input';
@@ -13,7 +13,8 @@ interface AccountModalProps {
   onClose: () => void;
   onSwitchAccount: (accountId: string) => void;
   onUpdateAccount: (updated: CompanyAccount) => void;
-  onCreateAccount: (input: { companyName: string; userName: string; userRole: string }) => void;
+  onToggleRoleView: (roleType: UserRoleType) => void;
+  onOpenAuthScreen: (mode: 'login' | 'register') => void;
 }
 
 export function AccountBrandMark({
@@ -82,9 +83,10 @@ export function AccountModal({
   onClose,
   onSwitchAccount,
   onUpdateAccount,
-  onCreateAccount,
+  onToggleRoleView,
+  onOpenAuthScreen,
 }: AccountModalProps) {
-  const [tab, setTab] = useState<'empresa' | 'contas'>('empresa');
+  const [tab, setTab] = useState<'empresa' | 'contas'>('contas');
   const [companyName, setCompanyName] = useState(activeAccount.companyName);
   const [subtitle, setSubtitle] = useState(activeAccount.subtitle);
   const [userName, setUserName] = useState(activeAccount.userName);
@@ -92,11 +94,6 @@ export function AccountModal({
   const [logoDataUrl, setLogoDataUrl] = useState<string | undefined>(activeAccount.logoDataUrl);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
-
-  const [showNewAccount, setShowNewAccount] = useState(false);
-  const [newCompanyName, setNewCompanyName] = useState('');
-  const [newUserName, setNewUserName] = useState('');
-  const [newUserRole, setNewUserRole] = useState('Vendedor');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -151,22 +148,6 @@ export function AccountModal({
     });
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2000);
-  }
-
-  function handleCreateNewAccount(event: FormEvent) {
-    event.preventDefault();
-    if (!newCompanyName.trim() || !newUserName.trim()) {
-      return;
-    }
-    onCreateAccount({
-      companyName: newCompanyName.trim(),
-      userName: newUserName.trim(),
-      userRole: newUserRole.trim() || 'Operador',
-    });
-    setNewCompanyName('');
-    setNewUserName('');
-    setNewUserRole('Vendedor');
-    setShowNewAccount(false);
   }
 
   const previewAccount: CompanyAccount = {
@@ -356,8 +337,43 @@ export function AccountModal({
               </div>
             </form>
           ) : (
-            <div className="space-y-3">
-              <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+            <div className="space-y-4">
+              {/* QUICK ROLE VIEW TOGGLE (ADM vs FUNCIONARIO) */}
+              <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/80 p-3 space-y-2">
+                <span className="block text-xs font-bold uppercase tracking-wide text-neutral-600">
+                  Simular Visão nesta Conta
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleRoleView('adm')}
+                    className={cn(
+                      'inline-flex items-center justify-center gap-1.5 rounded-lg border-2 py-2 text-xs font-bold transition-all cursor-pointer',
+                      activeAccount.roleType === 'adm'
+                        ? 'border-neutral-950 bg-neutral-950 text-white'
+                        : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400',
+                    )}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Visão ADM</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleRoleView('funcionario')}
+                    className={cn(
+                      'inline-flex items-center justify-center gap-1.5 rounded-lg border-2 py-2 text-xs font-bold transition-all cursor-pointer',
+                      activeAccount.roleType === 'funcionario'
+                        ? 'border-sky-700 bg-sky-700 text-white'
+                        : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400',
+                    )}
+                  >
+                    <User className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Visão Funcionário</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
                 {accounts.map((acc) => {
                   const isActive = acc.id === activeAccount.id;
                   return (
@@ -381,8 +397,14 @@ export function AccountModal({
                           <div className="truncate text-sm font-bold text-neutral-950">
                             {acc.companyName}
                           </div>
-                          <div className="truncate text-xs text-neutral-500">
-                            {acc.userName} · {acc.userRole}
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+                            <span>{acc.userName}</span>
+                            <Badge variant={acc.roleType === 'adm' ? 'neutral' : 'info'}>
+                              {acc.roleType === 'adm' ? 'ADM' : 'Funcionário'}
+                            </Badge>
+                            {acc.seedMode === 'empty' && (
+                              <Badge variant="warning">Limpa</Badge>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -398,65 +420,27 @@ export function AccountModal({
                 })}
               </div>
 
-              {showNewAccount ? (
-                <form
-                  onSubmit={handleCreateNewAccount}
-                  className="rounded-xl border-2 border-neutral-200 bg-neutral-50/80 p-3.5 space-y-3"
-                >
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label htmlFor="new-acc-company">Nome da Empresa</Label>
-                      <Input
-                        id="new-acc-company"
-                        type="text"
-                        value={newCompanyName}
-                        onChange={(e) => setNewCompanyName(e.target.value)}
-                        placeholder="Ex: Vidros Nova Era"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="new-acc-user">Usuário</Label>
-                      <Input
-                        id="new-acc-user"
-                        type="text"
-                        value={newUserName}
-                        onChange={(e) => setNewUserName(e.target.value)}
-                        placeholder="Ex: Ana Paula"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="new-acc-role">Cargo</Label>
-                      <Input
-                        id="new-acc-role"
-                        type="text"
-                        value={newUserRole}
-                        onChange={(e) => setNewUserRole(e.target.value)}
-                        placeholder="Ex: Vendedora"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <Button variant="ghost" size="sm" onClick={() => setShowNewAccount(false)}>
-                      Cancelar
-                    </Button>
-                    <Button type="submit" size="sm">
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Criar e Entrar</span>
-                    </Button>
-                  </div>
-                </form>
-              ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Button
                   variant="outline"
-                  className="w-full"
-                  onClick={() => setShowNewAccount(true)}
+                  onClick={() => {
+                    onClose();
+                    onOpenAuthScreen('login');
+                  }}
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Adicionar Nova Conta (Mock)</span>
+                  <Users className="h-4 w-4" aria-hidden="true" />
+                  <span>Tela de Contas</span>
                 </Button>
-              )}
+                <Button
+                  onClick={() => {
+                    onClose();
+                    onOpenAuthScreen('register');
+                  }}
+                >
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                  <span>Cadastrar Empresa</span>
+                </Button>
+              </div>
             </div>
           )}
         </div>

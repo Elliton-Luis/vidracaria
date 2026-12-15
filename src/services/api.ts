@@ -1,10 +1,8 @@
 import {
-  createDemoCashFlowSeed,
-  createDemoQuotesSeed,
-  createDemoSalesSeed,
-  createDemoStockSeed,
+  createTenantSeed,
   DEMO_CATALOG,
 } from '../data/demoSeed';
+import { AccountSeedMode } from './accountStore';
 import { calculateQuote } from '../domain/quoteCalculator';
 import {
   CashFlowEntry,
@@ -22,12 +20,36 @@ import {
 } from '../domain/types';
 
 const STORAGE_PREFIX = 'vidracaria_demo_v1:';
-const STORAGE_KEYS = {
-  quotes: `${STORAGE_PREFIX}quotes`,
-  sales: `${STORAGE_PREFIX}sales`,
-  stock: `${STORAGE_PREFIX}stock`,
-  cashFlow: `${STORAGE_PREFIX}cashflow`,
-} as const;
+let currentAccountId = 'acc-default';
+let currentSeedMode: AccountSeedMode = 'default';
+
+export function setActiveAccountContext(accountId: string, seedMode: AccountSeedMode): void {
+  currentAccountId = accountId || 'acc-default';
+  currentSeedMode = seedMode;
+}
+
+function getStorageKeys() {
+  const scope = currentAccountId === 'acc-default' ? '' : `${currentAccountId}:`;
+  return {
+    quotes: `${STORAGE_PREFIX}${scope}quotes`,
+    sales: `${STORAGE_PREFIX}${scope}sales`,
+    stock: `${STORAGE_PREFIX}${scope}stock`,
+    cashFlow: `${STORAGE_PREFIX}${scope}cashflow`,
+  } as const;
+}
+
+function getQuotesSeed() {
+  return createTenantSeed(currentSeedMode).quotes;
+}
+function getSalesSeed() {
+  return createTenantSeed(currentSeedMode).sales;
+}
+function getStockSeed() {
+  return createTenantSeed(currentSeedMode).stock;
+}
+function getCashFlowSeed() {
+  return createTenantSeed(currentSeedMode).cashFlow;
+}
 
 const memoryFallback = new Map<string, string>();
 
@@ -102,7 +124,7 @@ export async function getCatalog(): Promise<Catalog> {
 }
 
 export async function listQuotes(): Promise<Quote[]> {
-  return loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  return loadCollection<Quote>(getStorageKeys().quotes, getQuotesSeed);
 }
 
 export type SaveQuoteInput = Omit<
@@ -125,7 +147,7 @@ export async function saveQuote(input: SaveQuoteInput): Promise<Quote> {
     DEMO_CATALOG,
   );
 
-  const quotes = loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  const quotes = loadCollection<Quote>(getStorageKeys().quotes, getQuotesSeed);
   const now = new Date().toISOString();
 
   if (input.id) {
@@ -149,7 +171,7 @@ export async function saveQuote(input: SaveQuoteInput): Promise<Quote> {
       status: input.status === 'convertido' ? existing.status : input.status,
     };
     quotes[existingIndex] = updated;
-    saveCollection(STORAGE_KEYS.quotes, quotes);
+    saveCollection(getStorageKeys().quotes, quotes);
     return updated;
   }
 
@@ -170,12 +192,12 @@ export async function saveQuote(input: SaveQuoteInput): Promise<Quote> {
   };
 
   quotes.unshift(created);
-  saveCollection(STORAGE_KEYS.quotes, quotes);
+  saveCollection(getStorageKeys().quotes, quotes);
   return created;
 }
 
 export async function updateQuoteStatus(id: string, status: QuoteStatus): Promise<Quote> {
-  const quotes = loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  const quotes = loadCollection<Quote>(getStorageKeys().quotes, getQuotesSeed);
   const index = quotes.findIndex((q) => q.id === id);
   if (index === -1) {
     throw new DomainValidationError(`Orçamento não encontrado: ${id}.`);
@@ -188,12 +210,12 @@ export async function updateQuoteStatus(id: string, status: QuoteStatus): Promis
     ...quotes[index],
     status,
   };
-  saveCollection(STORAGE_KEYS.quotes, quotes);
+  saveCollection(getStorageKeys().quotes, quotes);
   return quotes[index];
 }
 
 export async function listSales(): Promise<Sale[]> {
-  return loadCollection<Sale>(STORAGE_KEYS.sales, createDemoSalesSeed);
+  return loadCollection<Sale>(getStorageKeys().sales, getSalesSeed);
 }
 
 export interface CreateSaleInput {
@@ -238,7 +260,7 @@ export async function createSale(
     throw new DomainValidationError('Desconto não pode ser maior que o subtotal da venda.');
   }
 
-  const quotes = loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  const quotes = loadCollection<Quote>(getStorageKeys().quotes, getQuotesSeed);
   let quoteIndex = -1;
   if (input.quoteId) {
     quoteIndex = quotes.findIndex((q) => q.id === input.quoteId);
@@ -250,7 +272,7 @@ export async function createSale(
     }
   }
 
-  const sales = loadCollection<Sale>(STORAGE_KEYS.sales, createDemoSalesSeed);
+  const sales = loadCollection<Sale>(getStorageKeys().sales, getSalesSeed);
   const now = new Date().toISOString();
   const totalCents = subtotalCents - input.discountCents;
 
@@ -311,19 +333,19 @@ export async function createSale(
   };
 
   sales.unshift(sale);
-  saveCollection(STORAGE_KEYS.sales, sales);
+  saveCollection(getStorageKeys().sales, sales);
 
   if (quoteIndex !== -1) {
     quotes[quoteIndex] = {
       ...quotes[quoteIndex],
       status: 'convertido',
     };
-    saveCollection(STORAGE_KEYS.quotes, quotes);
+    saveCollection(getStorageKeys().quotes, quotes);
   }
 
   const lowStockAlerts: StockItem[] = [];
   if (input.autoDeductStock) {
-    const stock = loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+    const stock = loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
     const alertedIds = new Set<string>();
 
     for (const saleItem of input.items) {
@@ -350,7 +372,7 @@ export async function createSale(
       }
     }
 
-    saveCollection(STORAGE_KEYS.stock, stock);
+    saveCollection(getStorageKeys().stock, stock);
     for (const item of stock) {
       if (alertedIds.has(item.id)) {
         lowStockAlerts.push(item);
@@ -359,8 +381,8 @@ export async function createSale(
   }
 
   const cashFlow = loadCollection<CashFlowEntry>(
-    STORAGE_KEYS.cashFlow,
-    createDemoCashFlowSeed,
+    getStorageKeys().cashFlow,
+    getCashFlowSeed,
   );
   cashFlow.unshift({
     id: generateId('cf'),
@@ -371,13 +393,13 @@ export async function createSale(
     saleId: sale.id,
     createdAt: now,
   });
-  saveCollection(STORAGE_KEYS.cashFlow, cashFlow);
+  saveCollection(getStorageKeys().cashFlow, cashFlow);
 
   return { sale, lowStockAlerts };
 }
 
 export async function listStock(): Promise<StockItem[]> {
-  return loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+  return loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
 }
 
 export interface CreateStockItemInput {
@@ -407,7 +429,7 @@ export async function createStockItem(input: CreateStockItemInput): Promise<Stoc
     throw new DomainValidationError('O estoque mínimo deve ser maior ou igual a zero.');
   }
 
-  const stock = loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+  const stock = loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
   const rawSku = input.sku?.trim().toUpperCase() ?? '';
   const sku =
     rawSku ||
@@ -432,7 +454,7 @@ export async function createStockItem(input: CreateStockItemInput): Promise<Stoc
   };
 
   stock.unshift(created);
-  saveCollection(STORAGE_KEYS.stock, stock);
+  saveCollection(getStorageKeys().stock, stock);
   return created;
 }
 
@@ -448,7 +470,7 @@ export async function adjustStock(
     throw new DomainValidationError('Informe o motivo do ajuste de estoque.');
   }
 
-  const stock = loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+  const stock = loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
   const index = stock.findIndex((s) => s.id === id);
   if (index === -1) {
     throw new DomainValidationError(`Item de estoque não encontrado: ${id}.`);
@@ -466,12 +488,12 @@ export async function adjustStock(
     quantity: nextQuantity,
     updatedAt: new Date().toISOString(),
   };
-  saveCollection(STORAGE_KEYS.stock, stock);
+  saveCollection(getStorageKeys().stock, stock);
   return stock[index];
 }
 
 export async function listCashFlow(): Promise<CashFlowEntry[]> {
-  return loadCollection<CashFlowEntry>(STORAGE_KEYS.cashFlow, createDemoCashFlowSeed);
+  return loadCollection<CashFlowEntry>(getStorageKeys().cashFlow, getCashFlowSeed);
 }
 
 export async function addCashFlowEntry(
@@ -488,8 +510,8 @@ export async function addCashFlowEntry(
   }
 
   const cashFlow = loadCollection<CashFlowEntry>(
-    STORAGE_KEYS.cashFlow,
-    createDemoCashFlowSeed,
+    getStorageKeys().cashFlow,
+    getCashFlowSeed,
   );
   const entry: CashFlowEntry = {
     id: generateId('cf'),
@@ -502,14 +524,14 @@ export async function addCashFlowEntry(
   };
 
   cashFlow.unshift(entry);
-  saveCollection(STORAGE_KEYS.cashFlow, cashFlow);
+  saveCollection(getStorageKeys().cashFlow, cashFlow);
   return entry;
 }
 
 export async function getFinancialSummary(): Promise<FinancialSummary> {
   const cashFlow = loadCollection<CashFlowEntry>(
-    STORAGE_KEYS.cashFlow,
-    createDemoCashFlowSeed,
+    getStorageKeys().cashFlow,
+    getCashFlowSeed,
   );
 
   let totalInCents = 0;
@@ -530,8 +552,8 @@ export async function getFinancialSummary(): Promise<FinancialSummary> {
 }
 
 export async function resetDemoData(): Promise<void> {
-  saveCollection(STORAGE_KEYS.quotes, createDemoQuotesSeed());
-  saveCollection(STORAGE_KEYS.sales, createDemoSalesSeed());
-  saveCollection(STORAGE_KEYS.stock, createDemoStockSeed());
-  saveCollection(STORAGE_KEYS.cashFlow, createDemoCashFlowSeed());
+  saveCollection(getStorageKeys().quotes, getQuotesSeed());
+  saveCollection(getStorageKeys().sales, getSalesSeed());
+  saveCollection(getStorageKeys().stock, getStockSeed());
+  saveCollection(getStorageKeys().cashFlow, getCashFlowSeed());
 }

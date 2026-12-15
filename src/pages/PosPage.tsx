@@ -43,6 +43,7 @@ interface PosPageProps {
   catalog: Catalog;
   quotes: Quote[];
   sales: Sale[];
+  stock: StockItem[];
   initialDraft: PosDraft | null;
   onClearDraft: () => void;
   onCreateSale: (
@@ -78,6 +79,7 @@ export function PosPage({
   catalog,
   quotes,
   sales,
+  stock,
   initialDraft,
   onClearDraft,
   onCreateSale,
@@ -101,6 +103,7 @@ export function PosPage({
 
   const [autoDeductStock, setAutoDeductStock] = useState(true);
 
+  const [directStockItemId, setDirectStockItemId] = useState('');
   const [directDescription, setDirectDescription] = useState('');
   const [directQty, setDirectQty] = useState('1');
   const [directPriceInput, setDirectPriceInput] = useState('');
@@ -203,18 +206,41 @@ export function PosPage({
     }
   }
 
+  function handleSelectDirectStockItem(stockId: string) {
+    setDirectStockItemId(stockId);
+    if (!stockId) {
+      return;
+    }
+    const foundStock = stock.find((s) => s.id === stockId);
+    if (!foundStock) {
+      return;
+    }
+    setDirectDescription(foundStock.name);
+
+    // Suggest unit price from catalog if linked
+    const linkedHw = catalog.hardware.find((h) => h.stockItemId === stockId);
+    if (linkedHw) {
+      setDirectPriceInput(formatCentsForInput(linkedHw.unitPriceCents));
+      return;
+    }
+    const linkedGlass = catalog.glasses.find((g) => g.stockItemId === stockId);
+    if (linkedGlass) {
+      setDirectPriceInput(formatCentsForInput(linkedGlass.pricePerM2Cents));
+    }
+  }
+
   function handleAddDirectItem() {
     setError(null);
     const desc = directDescription.trim();
-    const qty = Number.parseInt(directQty, 10);
+    const qty = Number(directQty.replace(',', '.'));
     const unitPriceCents = parseBrlInputToCents(directPriceInput);
 
     if (!desc) {
-      setError('Informe a descrição do item avulso.');
+      setError('Informe a descrição do item avulso ou escolha um produto do estoque.');
       return;
     }
-    if (!Number.isInteger(qty) || qty <= 0) {
-      setError('Quantidade deve ser um inteiro maior que zero.');
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setError('Quantidade deve ser maior que zero.');
       return;
     }
     if (unitPriceCents <= 0) {
@@ -222,15 +248,19 @@ export function PosPage({
       return;
     }
 
+    const totalItemCents = Math.round(unitPriceCents * qty);
     setItems((prev) => [
       ...prev,
       {
         description: desc,
         quantity: qty,
         unitPriceCents,
-        totalCents: unitPriceCents * qty,
+        totalCents: totalItemCents,
+        stockItemId: directStockItemId || undefined,
+        stockUnitsToDeduct: directStockItemId ? qty : undefined,
       },
     ]);
+    setDirectStockItemId('');
     setDirectDescription('');
     setDirectQty('1');
     setDirectPriceInput('');
@@ -439,6 +469,22 @@ export function PosPage({
 
               {showDirectItemForm && (
                 <div className="rounded-2xl border-2 border-neutral-200 bg-neutral-50/70 p-4 space-y-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="pos-stock-item">Escolher do Estoque (opcional)</Label>
+                    <Select
+                      id="pos-stock-item"
+                      value={directStockItemId}
+                      onChange={(e) => handleSelectDirectStockItem(e.target.value)}
+                    >
+                      <option value="">-- Item livre (digitar descrição abaixo) --</option>
+                      {stock.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.sku} — {s.name} (disp: {s.quantity} {s.unit})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1">
                       <Label htmlFor="pos-item-desc">Descrição</Label>
@@ -454,8 +500,8 @@ export function PosPage({
                       <Label htmlFor="pos-item-qty">Qtd</Label>
                       <Input
                         id="pos-item-qty"
-                        type="number"
-                        min={1}
+                        type="text"
+                        inputMode="decimal"
                         className="tabular"
                         value={directQty}
                         onChange={(e) => setDirectQty(e.target.value)}
@@ -474,7 +520,12 @@ export function PosPage({
                       />
                     </div>
                   </div>
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-neutral-500">
+                      {directStockItemId
+                        ? 'Vinculado ao estoque: dará baixa automática na venda.'
+                        : 'Item livre sem vínculo de estoque.'}
+                    </span>
                     <Button size="sm" onClick={handleAddDirectItem}>
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Adicionar ao Carrinho</span>

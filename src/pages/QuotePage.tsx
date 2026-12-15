@@ -47,11 +47,13 @@ import {
   QuoteStatus,
 } from '../domain/types';
 import { cn } from '../lib/cn';
+import { UserRoleType } from '../services/accountStore';
 import { SaveQuoteInput } from '../services/api';
 
 interface QuotePageProps {
   catalog: Catalog;
   quotes: Quote[];
+  roleType: UserRoleType;
   onSaveQuote: (input: SaveQuoteInput) => Promise<Quote>;
   onUpdateQuoteStatus: (id: string, status: QuoteStatus) => Promise<Quote>;
   onSendQuoteToPos: (quote: Quote) => void;
@@ -69,10 +71,12 @@ const STATUS_BADGE: Record<
 export function QuotePage({
   catalog,
   quotes,
+  roleType,
   onSaveQuote,
   onUpdateQuoteStatus,
   onSendQuoteToPos,
 }: QuotePageProps) {
+  const isAdm = roleType === 'adm';
   const defaultGlassId = catalog.glasses[0]?.id ?? '';
 
   const [viewMode, setViewMode] = useState<'simulador' | 'salvos'>('simulador');
@@ -931,7 +935,9 @@ export function QuotePage({
                         type="text"
                         inputMode="decimal"
                         className="tabular"
-                        value={discountInput}
+                        value={isAdm ? discountInput : '0,00'}
+                        disabled={!isAdm}
+                        title={!isAdm ? 'Apenas ADM pode aplicar descontos' : undefined}
                         onChange={(e) => setDiscountInput(e.target.value)}
                       />
                     </div>
@@ -1111,15 +1117,18 @@ export function QuotePage({
                   </div>
 
                   <div className="flex flex-wrap justify-end gap-2 pt-1">
-                    {selectedQuote.status === 'rascunho' && (
-                      <Button
-                        variant="outline"
-                        onClick={() => onUpdateQuoteStatus(selectedQuote.id, 'aprovado')}
-                      >
-                        <Check className="h-4 w-4" aria-hidden="true" />
-                        <span>Aprovar Orçamento</span>
-                      </Button>
-                    )}
+                    {selectedQuote.status === 'rascunho' &&
+                      (isAdm ? (
+                        <Button
+                          variant="outline"
+                          onClick={() => onUpdateQuoteStatus(selectedQuote.id, 'aprovado')}
+                        >
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                          <span>Aprovar Orçamento</span>
+                        </Button>
+                      ) : (
+                        <Badge variant="warning">Aprovação restrita ao ADM</Badge>
+                      ))}
                     {selectedQuote.status !== 'convertido' && (
                       <Button onClick={() => onSendQuoteToPos(selectedQuote)}>
                         <span>Enviar para PDV</span>

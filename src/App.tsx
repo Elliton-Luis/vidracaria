@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccountModal } from './components/AccountModal';
 import { AppHeader, AppTab } from './components/AppHeader';
+import { AuthScreen } from './components/AuthScreen';
 import { DemoBanner } from './components/DemoBanner';
 import { buildSaleItemsFromQuote } from './domain/quoteCalculator';
 import {
@@ -17,11 +18,12 @@ import { PosDraft, PosPage } from './pages/PosPage';
 import { QuotePage } from './pages/QuotePage';
 import { StockPage } from './pages/StockPage';
 import {
-  BRAND_ACCENT_COLORS,
+  AccountSeedMode,
   CompanyAccount,
   loadAccountState,
   resetAccountState,
   saveAccountState,
+  UserRoleType,
 } from './services/accountStore';
 import {
   addCashFlowEntry,
@@ -39,6 +41,7 @@ import {
   resetDemoData,
   saveQuote,
   SaveQuoteInput,
+  setActiveAccountContext,
   updateQuoteStatus,
 } from './services/api';
 
@@ -56,8 +59,10 @@ export function App() {
   });
   const [posDraft, setPosDraft] = useState<PosDraft | null>(null);
   const [isResetting, setIsResetting] = useState(false);
+
   const [accountState, setAccountState] = useState(() => loadAccountState());
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [authScreenMode, setAuthScreenMode] = useState<'login' | 'register' | null>(null);
 
   const activeAccount = useMemo(
     () =>
@@ -65,10 +70,6 @@ export function App() {
       accountState.accounts[0],
     [accountState],
   );
-
-  useEffect(() => {
-    document.title = `${activeAccount.companyName} — Sistema Comercial`;
-  }, [activeAccount.companyName]);
 
   const loadAllData = useCallback(async () => {
     const [
@@ -95,9 +96,20 @@ export function App() {
     setSummary(loadedSummary);
   }, []);
 
+  // Switch isolated tenant storage whenever the active account changes
   useEffect(() => {
+    setActiveAccountContext(activeAccount.id, activeAccount.seedMode);
+    document.title = `${activeAccount.companyName} — Sistema Comercial`;
+    setPosDraft(null);
     void loadAllData();
-  }, [loadAllData]);
+  }, [activeAccount.id, activeAccount.seedMode, activeAccount.companyName, loadAllData]);
+
+  // Redirect away from Financeiro if switching to Funcionário view
+  useEffect(() => {
+    if (activeAccount.roleType === 'funcionario' && activeTab === 'financeiro') {
+      setActiveTab('orcamento');
+    }
+  }, [activeAccount.roleType, activeTab]);
 
   const lowStockCount = useMemo(
     () => stock.filter((item) => item.quantity <= item.minQuantity).length,
@@ -107,8 +119,11 @@ export function App() {
   async function handleResetDemo() {
     setIsResetting(true);
     try {
+      const freshAccounts = resetAccountState();
+      setAccountState(freshAccounts);
+      const defaultAcc = freshAccounts.accounts[0];
+      setActiveAccountContext(defaultAcc.id, defaultAcc.seedMode);
       await resetDemoData();
-      setAccountState(resetAccountState());
       setPosDraft(null);
       await loadAllData();
     } finally {
@@ -122,6 +137,7 @@ export function App() {
       saveAccountState(next);
       return next;
     });
+    setAuthScreenMode(null);
   }
 
   function handleUpdateAccount(updated: CompanyAccount) {
@@ -135,15 +151,36 @@ export function App() {
     });
   }
 
-  function handleCreateAccount(input: { companyName: string; userName: string; userRole: string }) {
+  function handleToggleRoleView(roleType: UserRoleType) {
+    handleUpdateAccount({
+      ...activeAccount,
+      roleType,
+      userRole: roleType === 'adm' ? 'Administrador' : 'Funcionário',
+    });
+  }
+
+  function handleRegisterAccount(input: {
+    companyName: string;
+    subtitle: string;
+    userName: string;
+    userEmail: string;
+    userRole: string;
+    roleType: UserRoleType;
+    seedMode: AccountSeedMode;
+    accentColor: string;
+    logoDataUrl?: string;
+  }) {
     const newAccount: CompanyAccount = {
       id: `acc-${Date.now()}`,
       companyName: input.companyName,
-      subtitle: 'Sistema Comercial & Orçamentos',
+      subtitle: input.subtitle,
       userName: input.userName,
+      userEmail: input.userEmail,
       userRole: input.userRole,
-      accentColor:
-        BRAND_ACCENT_COLORS[accountState.accounts.length % BRAND_ACCENT_COLORS.length].value,
+      roleType: input.roleType,
+      seedMode: input.seedMode,
+      accentColor: input.accentColor,
+      logoDataUrl: input.logoDataUrl,
     };
     setAccountState((prev) => {
       const next = {
@@ -153,6 +190,7 @@ export function App() {
       saveAccountState(next);
       return next;
     });
+    setAuthScreenMode(null);
   }
 
   async function handleSaveQuote(input: SaveQuoteInput): Promise<Quote> {
@@ -210,6 +248,19 @@ export function App() {
     return entry;
   }
 
+  if (authScreenMode) {
+    return (
+      <AuthScreen
+        accounts={accountState.accounts}
+        activeAccountId={activeAccount.id}
+        initialMode={authScreenMode}
+        onSelectAccount={handleSwitchAccount}
+        onRegisterAccount={handleRegisterAccount}
+        onCancel={() => setAuthScreenMode(null)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f6f7f9] text-neutral-950">
       <DemoBanner isResetting={isResetting} onResetDemo={handleResetDemo} />
@@ -227,7 +278,8 @@ export function App() {
         onClose={() => setIsAccountModalOpen(false)}
         onSwitchAccount={handleSwitchAccount}
         onUpdateAccount={handleUpdateAccount}
-        onCreateAccount={handleCreateAccount}
+        onToggleRoleView={handleToggleRoleView}
+        onOpenAuthScreen={(mode) => setAuthScreenMode(mode)}
       />
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
         {!catalog ? (
@@ -238,6 +290,7 @@ export function App() {
               <QuotePage
                 catalog={catalog}
                 quotes={quotes}
+                roleType={activeAccount.roleType}
                 onSaveQuote={handleSaveQuote}
                 onUpdateQuoteStatus={handleUpdateQuoteStatus}
                 onSendQuoteToPos={handleSendQuoteToPos}
@@ -248,6 +301,7 @@ export function App() {
                 catalog={catalog}
                 quotes={quotes}
                 sales={sales}
+                stock={stock}
                 initialDraft={posDraft}
                 onClearDraft={() => setPosDraft(null)}
                 onCreateSale={handleCreateSale}
@@ -256,11 +310,12 @@ export function App() {
             {activeTab === 'estoque' && (
               <StockPage
                 stock={stock}
+                roleType={activeAccount.roleType}
                 onAdjustStock={handleAdjustStock}
                 onCreateStockItem={handleCreateStockItem}
               />
             )}
-            {activeTab === 'financeiro' && (
+            {activeTab === 'financeiro' && activeAccount.roleType === 'adm' && (
               <FinancialPage
                 companyName={activeAccount.companyName}
                 cashFlow={cashFlow}

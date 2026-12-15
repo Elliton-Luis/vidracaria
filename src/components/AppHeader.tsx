@@ -78,7 +78,7 @@ export function AppHeader({
             className="flex flex-wrap gap-1 rounded-2xl border-2 border-neutral-200/90 bg-neutral-100/75 p-1"
             aria-label="Módulos do sistema"
           >
-            {TABS.map((tab) => {
+            {TABS.filter((tab) => !(activeAccount.roleType === 'funcionario' && tab.id === 'financeiro')).map((tab) => {
               const isActive = activeTab === tab.id;
               const Icon = tab.icon;
               return (
@@ -127,9 +127,21 @@ export function AppHeader({
               {getInitials(activeAccount.userName)}
             </span>
             <div className="leading-tight">
-              <div className="text-xs font-bold text-neutral-950">{activeAccount.userName}</div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-bold text-neutral-950">{activeAccount.userName}</span>
+                <span
+                  className={cn(
+                    'rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide',
+                    activeAccount.roleType === 'adm'
+                      ? 'bg-neutral-950 text-white'
+                      : 'bg-sky-100 text-sky-800',
+                  )}
+                >
+                  {activeAccount.roleType === 'adm' ? 'ADM' : 'FUNC'}
+                </span>
+              </div>
               <div className="text-[10px] font-medium text-neutral-500">
-                {activeAccount.userRole}
+                Trocar conta / visão
               </div>
             </div>
             <ChevronDown className="h-3.5 w-3.5 text-neutral-500" aria-hidden="true" />

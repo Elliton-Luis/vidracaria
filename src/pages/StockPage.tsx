@@ -16,10 +16,12 @@ import { Input, Label, Select } from '../components/ui/input';
 import { formatDateTimePtBr } from '../domain/formatters';
 import { StockCategory, StockItem } from '../domain/types';
 import { cn } from '../lib/cn';
+import { UserRoleType } from '../services/accountStore';
 import { CreateStockItemInput } from '../services/api';
 
 interface StockPageProps {
   stock: StockItem[];
+  roleType: UserRoleType;
   onAdjustStock: (id: string, delta: number, reason: string) => Promise<StockItem>;
   onCreateStockItem: (input: CreateStockItemInput) => Promise<StockItem>;
 }
@@ -72,7 +74,13 @@ function getCriticalityScore(item: StockItem): number {
   return 2;
 }
 
-export function StockPage({ stock, onAdjustStock, onCreateStockItem }: StockPageProps) {
+export function StockPage({
+  stock,
+  roleType,
+  onAdjustStock,
+  onCreateStockItem,
+}: StockPageProps) {
+  const isAdm = roleType === 'adm';
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -349,25 +357,29 @@ export function StockPage({ stock, onAdjustStock, onCreateStockItem }: StockPage
             )}
           </Button>
 
-          <Button
-            variant={isCreatingProduct ? 'outline' : 'default'}
-            onClick={() => {
-              setError(null);
-              setIsCreatingProduct((prev) => !prev);
-            }}
-          >
-            {isCreatingProduct ? (
-              <>
-                <X className="h-4 w-4" aria-hidden="true" />
-                <span>Fechar</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Novo Produto</span>
-              </>
-            )}
-          </Button>
+          {isAdm ? (
+            <Button
+              variant={isCreatingProduct ? 'outline' : 'default'}
+              onClick={() => {
+                setError(null);
+                setIsCreatingProduct((prev) => !prev);
+              }}
+            >
+              {isCreatingProduct ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  <span>Fechar</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Novo Produto</span>
+                </>
+              )}
+            </Button>
+          ) : (
+            <Badge variant="info">Cadastro de itens: ADM</Badge>
+          )}
         </div>
       </div>
 
