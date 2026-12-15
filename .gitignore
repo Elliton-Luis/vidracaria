@@ -1,0 +1,5 @@
+arkhe/
+node_modules/
+dist/
+.vite/
+*.local

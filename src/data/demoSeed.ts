@@ -1,0 +1,354 @@
+import { calculateQuote } from '../domain/quoteCalculator';
+import {
+  CashFlowEntry,
+  Catalog,
+  Quote,
+  QuoteItemInput,
+  Sale,
+  StockItem,
+} from '../domain/types';
+
+export const DEMO_CATALOG: Catalog = {
+  glasses: [
+    {
+      id: 'glass-temp-incolor-8',
+      name: 'Temperado Incolor',
+      thicknessMm: 8,
+      pricePerM2Cents: 26_000,
+      minAreaM2: 0.25,
+      stockItemId: 'stock-chapa-incolor-8',
+    },
+    {
+      id: 'glass-temp-fume-8',
+      name: 'Temperado Fumê',
+      thicknessMm: 8,
+      pricePerM2Cents: 31_000,
+      minAreaM2: 0.25,
+      stockItemId: 'stock-chapa-fume-8',
+    },
+    {
+      id: 'glass-temp-verde-10',
+      name: 'Temperado Verde',
+      thicknessMm: 10,
+      pricePerM2Cents: 38_000,
+      minAreaM2: 0.25,
+      stockItemId: 'stock-chapa-verde-10',
+    },
+    {
+      id: 'glass-comum-incolor-4',
+      name: 'Comum Incolor',
+      thicknessMm: 4,
+      pricePerM2Cents: 14_000,
+      minAreaM2: 0.25,
+      stockItemId: 'stock-chapa-comum-4',
+    },
+    {
+      id: 'glass-espelho-prata-4',
+      name: 'Espelho Prata',
+      thicknessMm: 4,
+      pricePerM2Cents: 29_000,
+      minAreaM2: 0.25,
+      stockItemId: 'stock-chapa-espelho-4',
+    },
+    {
+      id: 'glass-laminado-10',
+      name: 'Laminado Incolor',
+      thicknessMm: 10,
+      pricePerM2Cents: 44_000,
+      minAreaM2: 0.25,
+      stockItemId: 'stock-chapa-lam-10',
+    },
+  ],
+  hardware: [
+    {
+      id: 'hw-kit-box',
+      name: 'Kit Ferragem Box Padrão',
+      unit: 'kit',
+      unitPriceCents: 18_500,
+      stockItemId: 'stock-hw-kit-box',
+    },
+    {
+      id: 'hw-kit-porta',
+      name: 'Kit Ferragem Porta Pivotante',
+      unit: 'kit',
+      unitPriceCents: 29_000,
+      stockItemId: 'stock-hw-kit-porta',
+    },
+    {
+      id: 'hw-puxador-inox',
+      name: 'Puxador Tubular Inox 40cm',
+      unit: 'un',
+      unitPriceCents: 12_000,
+      stockItemId: 'stock-hw-puxador',
+    },
+    {
+      id: 'hw-trinco-janela',
+      name: 'Trinco Bate-Fecha Janela',
+      unit: 'un',
+      unitPriceCents: 4_500,
+      stockItemId: 'stock-hw-trinco',
+    },
+    {
+      id: 'hw-perfil-aluminio',
+      name: 'Perfil U Alumínio Branco',
+      unit: 'm',
+      unitPriceCents: 2_800,
+      stockItemId: 'stock-acc-perfil',
+    },
+    {
+      id: 'hw-silicone',
+      name: 'Silicone Neutro Incolor',
+      unit: 'un',
+      unitPriceCents: 3_200,
+      stockItemId: 'stock-acc-silicone',
+    },
+  ],
+};
+
+export function createDemoStockSeed(): StockItem[] {
+  const now = '2026-12-14T09:00:00-03:00';
+  return [
+    {
+      id: 'stock-chapa-incolor-8',
+      sku: 'CHP-TMP-08-INC',
+      name: 'Chapa Temperado Incolor 8mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 42.5,
+      minQuantity: 10,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-chapa-fume-8',
+      sku: 'CHP-TMP-08-FUM',
+      name: 'Chapa Temperado Fumê 8mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 18.0,
+      minQuantity: 8,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-chapa-verde-10',
+      sku: 'CHP-TMP-10-VRD',
+      name: 'Chapa Temperado Verde 10mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 12.0,
+      minQuantity: 6,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-chapa-comum-4',
+      sku: 'CHP-COM-04-INC',
+      name: 'Chapa Comum Incolor 4mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 30.0,
+      minQuantity: 10,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-chapa-espelho-4',
+      sku: 'CHP-ESP-04-PRT',
+      name: 'Chapa Espelho Prata 4mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 15.0,
+      minQuantity: 5,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-chapa-lam-10',
+      sku: 'CHP-LAM-10-INC',
+      name: 'Chapa Laminado Incolor 10mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 9.0,
+      minQuantity: 5,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-hw-kit-box',
+      sku: 'FRG-KIT-BOX',
+      name: 'Kit Ferragem Box Padrão',
+      category: 'ferragem',
+      unit: 'kit',
+      quantity: 8,
+      minQuantity: 3,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-hw-kit-porta',
+      sku: 'FRG-KIT-PRT',
+      name: 'Kit Ferragem Porta Pivotante',
+      category: 'ferragem',
+      unit: 'kit',
+      quantity: 5,
+      minQuantity: 2,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-hw-puxador',
+      sku: 'FRG-PUX-40',
+      name: 'Puxador Tubular Inox 40cm',
+      category: 'ferragem',
+      unit: 'un',
+      quantity: 12,
+      minQuantity: 4,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-hw-trinco',
+      sku: 'FRG-TRN-JAN',
+      name: 'Trinco Bate-Fecha Janela',
+      category: 'ferragem',
+      unit: 'un',
+      quantity: 16,
+      minQuantity: 5,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-acc-perfil',
+      sku: 'ACC-PRF-U-BRC',
+      name: 'Perfil U Alumínio Branco',
+      category: 'acessorio',
+      unit: 'm',
+      quantity: 36,
+      minQuantity: 12,
+      updatedAt: now,
+    },
+    {
+      id: 'stock-acc-silicone',
+      sku: 'ACC-SIL-NEU',
+      name: 'Silicone Neutro Incolor',
+      category: 'acessorio',
+      unit: 'un',
+      quantity: 3,
+      minQuantity: 5,
+      updatedAt: now,
+    },
+  ];
+}
+
+export function createDemoQuotesSeed(): Quote[] {
+  const quote1Items: QuoteItemInput[] = [
+    {
+      id: 'q1-item-1',
+      preset: 'box',
+      glassId: 'glass-temp-incolor-8',
+      widthMm: 1400,
+      heightMm: 1900,
+      quantity: 1,
+      hardware: [
+        { hardwareId: 'hw-kit-box', quantity: 1 },
+        { hardwareId: 'hw-silicone', quantity: 1 },
+      ],
+    },
+  ];
+  const calc1 = calculateQuote({ items: quote1Items, discountCents: 0 }, DEMO_CATALOG);
+
+  const quote2Items: QuoteItemInput[] = [
+    {
+      id: 'q2-item-1',
+      preset: 'janela',
+      glassId: 'glass-temp-fume-8',
+      widthMm: 1500,
+      heightMm: 1200,
+      quantity: 2,
+      hardware: [{ hardwareId: 'hw-trinco-janela', quantity: 1 }],
+    },
+    {
+      id: 'q2-item-2',
+      preset: 'espelho',
+      glassId: 'glass-espelho-prata-4',
+      widthMm: 800,
+      heightMm: 1000,
+      quantity: 1,
+      hardware: [],
+    },
+  ];
+  const calc2 = calculateQuote({ items: quote2Items, discountCents: 5_000 }, DEMO_CATALOG);
+
+  return [
+    {
+      id: 'quote-demo-1',
+      code: 'ORC-0001',
+      customerName: 'Construtora Horizonte Ltda',
+      items: quote1Items,
+      calculatedItems: calc1.calculatedItems,
+      subtotalCents: calc1.subtotalCents,
+      discountCents: calc1.discountCents,
+      totalCents: calc1.totalCents,
+      status: 'aprovado',
+      createdAt: '2026-12-14T10:15:00-03:00',
+    },
+    {
+      id: 'quote-demo-2',
+      code: 'ORC-0002',
+      customerName: 'Mariana Almeida',
+      items: quote2Items,
+      calculatedItems: calc2.calculatedItems,
+      subtotalCents: calc2.subtotalCents,
+      discountCents: calc2.discountCents,
+      totalCents: calc2.totalCents,
+      status: 'rascunho',
+      createdAt: '2026-12-14T11:30:00-03:00',
+    },
+  ];
+}
+
+export function createDemoSalesSeed(): Sale[] {
+  return [
+    {
+      id: 'sale-demo-1',
+      code: 'VND-0001',
+      customerName: 'Carlos Eduardo Souza',
+      items: [
+        {
+          description: 'Espelho Prata 4mm (1200x800mm)',
+          quantity: 1,
+          unitPriceCents: 27_840,
+          totalCents: 27_840,
+          stockItemId: 'stock-chapa-espelho-4',
+          stockUnitsToDeduct: 0.96,
+        },
+        {
+          description: 'Silicone Neutro Incolor',
+          quantity: 1,
+          unitPriceCents: 3_200,
+          totalCents: 3_200,
+          stockItemId: 'stock-acc-silicone',
+          stockUnitsToDeduct: 1,
+        },
+      ],
+      discountCents: 0,
+      totalCents: 31_040,
+      paymentMethod: 'pix',
+      autoDeductStock: true,
+      createdAt: '2026-12-14T09:45:00-03:00',
+    },
+  ];
+}
+
+export function createDemoCashFlowSeed(): CashFlowEntry[] {
+  return [
+    {
+      id: 'cf-demo-1',
+      type: 'entrada',
+      category: 'Venda PDV',
+      description: 'Venda VND-0001 — Carlos Eduardo Souza',
+      amountCents: 31_040,
+      saleId: 'sale-demo-1',
+      createdAt: '2026-12-14T09:45:00-03:00',
+    },
+    {
+      id: 'cf-demo-2',
+      type: 'saida',
+      category: 'Compra de Chapas',
+      description: 'Reposição parcial de chapas 8mm',
+      amountCents: 185_000,
+      createdAt: '2026-12-14T08:30:00-03:00',
+    },
+  ];
+}

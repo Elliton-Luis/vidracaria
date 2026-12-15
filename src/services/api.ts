@@ -1,0 +1,438 @@
+import {
+  createDemoCashFlowSeed,
+  createDemoQuotesSeed,
+  createDemoSalesSeed,
+  createDemoStockSeed,
+  DEMO_CATALOG,
+} from '../data/demoSeed';
+import { calculateQuote } from '../domain/quoteCalculator';
+import {
+  CashFlowEntry,
+  Catalog,
+  DomainValidationError,
+  FinancialSummary,
+  PaymentMethod,
+  Quote,
+  QuoteStatus,
+  Sale,
+  SaleItem,
+  StockItem,
+} from '../domain/types';
+
+const STORAGE_PREFIX = 'vidracaria_demo_v1:';
+const STORAGE_KEYS = {
+  quotes: `${STORAGE_PREFIX}quotes`,
+  sales: `${STORAGE_PREFIX}sales`,
+  stock: `${STORAGE_PREFIX}stock`,
+  cashFlow: `${STORAGE_PREFIX}cashflow`,
+} as const;
+
+const memoryFallback = new Map<string, string>();
+
+function readStorageRaw(key: string): string | null {
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      return globalThis.localStorage.getItem(key);
+    }
+  } catch {
+    // Fallback to in-memory storage when localStorage is blocked
+  }
+  return memoryFallback.get(key) ?? null;
+}
+
+function writeStorageRaw(key: string, value: string): void {
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.setItem(key, value);
+      return;
+    }
+  } catch {
+    // Fallback to in-memory storage when localStorage is blocked
+  }
+  memoryFallback.set(key, value);
+}
+
+function loadCollection<T>(key: string, createSeed: () => T[]): T[] {
+  const raw = readStorageRaw(key);
+  if (raw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed as T[];
+      }
+    } catch {
+      // Corrupted JSON: recover gracefully with default seed
+    }
+  }
+
+  const seed = createSeed();
+  writeStorageRaw(key, JSON.stringify(seed));
+  return seed;
+}
+
+function saveCollection<T>(key: string, items: T[]): void {
+  writeStorageRaw(key, JSON.stringify(items));
+}
+
+function generateId(prefix: string): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatSequentialCode(prefix: string, existingCodes: string[]): string {
+  let maxNumber = 0;
+  for (const code of existingCodes) {
+    const match = code.match(/(\d+)$/);
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (parsed > maxNumber) {
+        maxNumber = parsed;
+      }
+    }
+  }
+  return `${prefix}-${String(maxNumber + 1).padStart(4, '0')}`;
+}
+
+export async function getCatalog(): Promise<Catalog> {
+  return structuredClone(DEMO_CATALOG);
+}
+
+export async function listQuotes(): Promise<Quote[]> {
+  return loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+}
+
+export type SaveQuoteInput = Omit<
+  Quote,
+  'id' | 'code' | 'calculatedItems' | 'subtotalCents' | 'totalCents' | 'createdAt'
+> & { id?: string };
+
+export async function saveQuote(input: SaveQuoteInput): Promise<Quote> {
+  const customerName = input.customerName.trim();
+  if (!customerName) {
+    throw new DomainValidationError('Nome do cliente é obrigatório.');
+  }
+
+  const calculated = calculateQuote(
+    {
+      items: input.items,
+      discountCents: input.discountCents,
+      allowEmptyItems: false,
+    },
+    DEMO_CATALOG,
+  );
+
+  const quotes = loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  const now = new Date().toISOString();
+
+  if (input.id) {
+    const existingIndex = quotes.findIndex((q) => q.id === input.id);
+    if (existingIndex === -1) {
+      throw new DomainValidationError(`Orçamento não encontrado: ${input.id}.`);
+    }
+    const existing = quotes[existingIndex];
+    if (existing.status === 'convertido') {
+      throw new DomainValidationError('Orçamento já convertido em venda não pode ser alterado.');
+    }
+
+    const updated: Quote = {
+      ...existing,
+      customerName,
+      items: structuredClone(input.items),
+      calculatedItems: calculated.calculatedItems,
+      subtotalCents: calculated.subtotalCents,
+      discountCents: calculated.discountCents,
+      totalCents: calculated.totalCents,
+      status: input.status === 'convertido' ? existing.status : input.status,
+    };
+    quotes[existingIndex] = updated;
+    saveCollection(STORAGE_KEYS.quotes, quotes);
+    return updated;
+  }
+
+  const created: Quote = {
+    id: generateId('quote'),
+    code: formatSequentialCode(
+      'ORC',
+      quotes.map((q) => q.code),
+    ),
+    customerName,
+    items: structuredClone(input.items),
+    calculatedItems: calculated.calculatedItems,
+    subtotalCents: calculated.subtotalCents,
+    discountCents: calculated.discountCents,
+    totalCents: calculated.totalCents,
+    status: input.status === 'convertido' ? 'rascunho' : input.status,
+    createdAt: now,
+  };
+
+  quotes.unshift(created);
+  saveCollection(STORAGE_KEYS.quotes, quotes);
+  return created;
+}
+
+export async function updateQuoteStatus(id: string, status: QuoteStatus): Promise<Quote> {
+  const quotes = loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  const index = quotes.findIndex((q) => q.id === id);
+  if (index === -1) {
+    throw new DomainValidationError(`Orçamento não encontrado: ${id}.`);
+  }
+  if (quotes[index].status === 'convertido' && status !== 'convertido') {
+    throw new DomainValidationError('Orçamento já convertido não pode mudar de status.');
+  }
+
+  quotes[index] = {
+    ...quotes[index],
+    status,
+  };
+  saveCollection(STORAGE_KEYS.quotes, quotes);
+  return quotes[index];
+}
+
+export async function listSales(): Promise<Sale[]> {
+  return loadCollection<Sale>(STORAGE_KEYS.sales, createDemoSalesSeed);
+}
+
+export interface CreateSaleInput {
+  quoteId?: string;
+  customerName: string;
+  items: SaleItem[];
+  discountCents: number;
+  paymentMethod: PaymentMethod;
+  autoDeductStock: boolean;
+}
+
+export async function createSale(
+  input: CreateSaleInput,
+): Promise<{ sale: Sale; lowStockAlerts: StockItem[] }> {
+  const customerName = input.customerName.trim();
+  if (!customerName) {
+    throw new DomainValidationError('Nome do cliente é obrigatório na venda.');
+  }
+  if (input.items.length === 0) {
+    throw new DomainValidationError('A venda precisa ter pelo menos 1 item.');
+  }
+  if (!Number.isInteger(input.discountCents) || input.discountCents < 0) {
+    throw new DomainValidationError('Desconto deve ser um inteiro maior ou igual a zero.');
+  }
+
+  let subtotalCents = 0;
+  for (const item of input.items) {
+    if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+      throw new DomainValidationError('Quantidade do item de venda deve ser maior que zero.');
+    }
+    if (!Number.isInteger(item.unitPriceCents) || item.unitPriceCents < 0) {
+      throw new DomainValidationError('Preço unitário inválido no item de venda.');
+    }
+    if (!Number.isInteger(item.totalCents) || item.totalCents < 0) {
+      throw new DomainValidationError('Total inválido no item de venda.');
+    }
+    subtotalCents += item.totalCents;
+  }
+
+  if (input.discountCents > subtotalCents) {
+    throw new DomainValidationError('Desconto não pode ser maior que o subtotal da venda.');
+  }
+
+  const quotes = loadCollection<Quote>(STORAGE_KEYS.quotes, createDemoQuotesSeed);
+  let quoteIndex = -1;
+  if (input.quoteId) {
+    quoteIndex = quotes.findIndex((q) => q.id === input.quoteId);
+    if (quoteIndex === -1) {
+      throw new DomainValidationError(`Orçamento vinculado não encontrado: ${input.quoteId}.`);
+    }
+    if (quotes[quoteIndex].status === 'convertido') {
+      throw new DomainValidationError('Este orçamento já foi convertido em venda.');
+    }
+  }
+
+  const sales = loadCollection<Sale>(STORAGE_KEYS.sales, createDemoSalesSeed);
+  const now = new Date().toISOString();
+  const totalCents = subtotalCents - input.discountCents;
+
+  const sale: Sale = {
+    id: generateId('sale'),
+    code: formatSequentialCode(
+      'VND',
+      sales.map((s) => s.code),
+    ),
+    quoteId: input.quoteId,
+    customerName,
+    items: structuredClone(input.items),
+    discountCents: input.discountCents,
+    totalCents,
+    paymentMethod: input.paymentMethod,
+    autoDeductStock: input.autoDeductStock,
+    createdAt: now,
+  };
+
+  sales.unshift(sale);
+  saveCollection(STORAGE_KEYS.sales, sales);
+
+  if (quoteIndex !== -1) {
+    quotes[quoteIndex] = {
+      ...quotes[quoteIndex],
+      status: 'convertido',
+    };
+    saveCollection(STORAGE_KEYS.quotes, quotes);
+  }
+
+  const lowStockAlerts: StockItem[] = [];
+  if (input.autoDeductStock) {
+    const stock = loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+    const alertedIds = new Set<string>();
+
+    for (const saleItem of input.items) {
+      if (!saleItem.stockItemId || !saleItem.stockUnitsToDeduct || saleItem.stockUnitsToDeduct <= 0) {
+        continue;
+      }
+      const stockIndex = stock.findIndex((s) => s.id === saleItem.stockItemId);
+      if (stockIndex === -1) {
+        continue;
+      }
+
+      const nextQuantity = Math.max(
+        0,
+        Number((stock[stockIndex].quantity - saleItem.stockUnitsToDeduct).toFixed(4)),
+      );
+      stock[stockIndex] = {
+        ...stock[stockIndex],
+        quantity: nextQuantity,
+        updatedAt: now,
+      };
+
+      if (nextQuantity <= stock[stockIndex].minQuantity) {
+        alertedIds.add(stock[stockIndex].id);
+      }
+    }
+
+    saveCollection(STORAGE_KEYS.stock, stock);
+    for (const item of stock) {
+      if (alertedIds.has(item.id)) {
+        lowStockAlerts.push(item);
+      }
+    }
+  }
+
+  const cashFlow = loadCollection<CashFlowEntry>(
+    STORAGE_KEYS.cashFlow,
+    createDemoCashFlowSeed,
+  );
+  cashFlow.unshift({
+    id: generateId('cf'),
+    type: 'entrada',
+    category: 'Venda PDV',
+    description: `Venda ${sale.code} — ${sale.customerName}`,
+    amountCents: sale.totalCents,
+    saleId: sale.id,
+    createdAt: now,
+  });
+  saveCollection(STORAGE_KEYS.cashFlow, cashFlow);
+
+  return { sale, lowStockAlerts };
+}
+
+export async function listStock(): Promise<StockItem[]> {
+  return loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+}
+
+export async function adjustStock(
+  id: string,
+  delta: number,
+  reason: string,
+): Promise<StockItem> {
+  if (!Number.isFinite(delta) || delta === 0) {
+    throw new DomainValidationError('A variação de estoque deve ser um número diferente de zero.');
+  }
+  if (!reason.trim()) {
+    throw new DomainValidationError('Informe o motivo do ajuste de estoque.');
+  }
+
+  const stock = loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+  const index = stock.findIndex((s) => s.id === id);
+  if (index === -1) {
+    throw new DomainValidationError(`Item de estoque não encontrado: ${id}.`);
+  }
+
+  const nextQuantity = Number((stock[index].quantity + delta).toFixed(4));
+  if (nextQuantity < 0) {
+    throw new DomainValidationError(
+      `Estoque insuficiente para ajuste: ${stock[index].name} ficaria negativo.`,
+    );
+  }
+
+  stock[index] = {
+    ...stock[index],
+    quantity: nextQuantity,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCollection(STORAGE_KEYS.stock, stock);
+  return stock[index];
+}
+
+export async function listCashFlow(): Promise<CashFlowEntry[]> {
+  return loadCollection<CashFlowEntry>(STORAGE_KEYS.cashFlow, createDemoCashFlowSeed);
+}
+
+export async function addCashFlowEntry(
+  input: Omit<CashFlowEntry, 'id' | 'createdAt'>,
+): Promise<CashFlowEntry> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new DomainValidationError('O valor do lançamento deve ser maior que zero.');
+  }
+  if (!input.category.trim()) {
+    throw new DomainValidationError('A categoria do lançamento é obrigatória.');
+  }
+  if (!input.description.trim()) {
+    throw new DomainValidationError('A descrição do lançamento é obrigatória.');
+  }
+
+  const cashFlow = loadCollection<CashFlowEntry>(
+    STORAGE_KEYS.cashFlow,
+    createDemoCashFlowSeed,
+  );
+  const entry: CashFlowEntry = {
+    id: generateId('cf'),
+    type: input.type,
+    category: input.category.trim(),
+    description: input.description.trim(),
+    amountCents: input.amountCents,
+    saleId: input.saleId,
+    createdAt: new Date().toISOString(),
+  };
+
+  cashFlow.unshift(entry);
+  saveCollection(STORAGE_KEYS.cashFlow, cashFlow);
+  return entry;
+}
+
+export async function getFinancialSummary(): Promise<FinancialSummary> {
+  const cashFlow = loadCollection<CashFlowEntry>(
+    STORAGE_KEYS.cashFlow,
+    createDemoCashFlowSeed,
+  );
+
+  let totalInCents = 0;
+  let totalOutCents = 0;
+  for (const entry of cashFlow) {
+    if (entry.type === 'entrada') {
+      totalInCents += entry.amountCents;
+    } else {
+      totalOutCents += entry.amountCents;
+    }
+  }
+
+  return {
+    totalInCents,
+    totalOutCents,
+    balanceCents: totalInCents - totalOutCents,
+  };
+}
+
+export async function resetDemoData(): Promise<void> {
+  saveCollection(STORAGE_KEYS.quotes, createDemoQuotesSeed());
+  saveCollection(STORAGE_KEYS.sales, createDemoSalesSeed());
+  saveCollection(STORAGE_KEYS.stock, createDemoStockSeed());
+  saveCollection(STORAGE_KEYS.cashFlow, createDemoCashFlowSeed());
+}
