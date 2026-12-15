@@ -810,17 +810,18 @@ export function StockPage({
                       </Button>
                     </form>
                   ) : (
-                    <div className="mt-1.5 flex items-center gap-2">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <CardTitle className="text-xl">{selectedItem.name}</CardTitle>
                       <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 rounded-lg text-neutral-500 hover:text-neutral-950"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 rounded-lg px-2 text-xs text-neutral-700"
                         onClick={handleStartEditName}
                         title="Editar nome do produto"
                         aria-label="Editar nome do produto"
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Editar</span>
                       </Button>
                     </div>
                   )}

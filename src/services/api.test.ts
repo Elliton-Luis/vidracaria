@@ -278,13 +278,21 @@ describe('services/api', () => {
 
     setActiveAccountContext('acc-cristal', 'cristal');
     const cristalSales = await listSales();
+    const cristalCatalog = await getCatalog();
     expect(cristalSales.some((s) => s.code === 'VND-0101')).toBe(true);
+    expect(cristalCatalog.glasses[0].sheetPriceCents).toBe(87_000);
+
+    setActiveAccountContext('acc-horizonte', 'horizonte');
+    const horizonteCatalog = await getCatalog();
+    expect(horizonteCatalog.glasses[0].sheetPriceCents).toBe(72_000);
 
     // Conta padrão permanece isolada
     setActiveAccountContext('acc-default', 'default');
     const defaultSales = await listSales();
+    const defaultCatalog = await getCatalog();
     expect(defaultSales.some((s) => s.code === 'VND-0001')).toBe(true);
     expect(defaultSales.some((s) => s.code === 'VND-0101')).toBe(false);
+    expect(defaultCatalog.glasses[0].sheetPriceCents).toBe(78_000);
   });
 
   it('test_resetDemoData_whenModified_restoresInitialSeed', async () => {

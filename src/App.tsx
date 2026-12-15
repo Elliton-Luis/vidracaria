@@ -61,7 +61,13 @@ export function App() {
   const [posDraft, setPosDraft] = useState<PosDraft | null>(null);
   const [isResetting, setIsResetting] = useState(false);
 
-  const [accountState, setAccountState] = useState(() => loadAccountState());
+  const [accountState, setAccountState] = useState(() => {
+    const loaded = loadAccountState();
+    const initialAcc =
+      loaded.accounts.find((acc) => acc.id === loaded.activeAccountId) ?? loaded.accounts[0];
+    setActiveAccountContext(initialAcc.id, initialAcc.seedMode);
+    return loaded;
+  });
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [authScreenMode, setAuthScreenMode] = useState<'login' | 'register' | null>(null);
 
@@ -133,6 +139,10 @@ export function App() {
   }
 
   function handleSwitchAccount(accountId: string) {
+    const target = accountState.accounts.find((acc) => acc.id === accountId);
+    if (target) {
+      setActiveAccountContext(target.id, target.seedMode);
+    }
     setAccountState((prev) => {
       const next = { ...prev, activeAccountId: accountId };
       saveAccountState(next);
@@ -183,6 +193,7 @@ export function App() {
       accentColor: input.accentColor,
       logoDataUrl: input.logoDataUrl,
     };
+    setActiveAccountContext(newAccount.id, newAccount.seedMode);
     setAccountState((prev) => {
       const next = {
         activeAccountId: newAccount.id,
@@ -295,6 +306,7 @@ export function App() {
           <>
             {activeTab === 'orcamento' && (
               <QuotePage
+                key={activeAccount.id}
                 catalog={catalog}
                 quotes={quotes}
                 roleType={activeAccount.roleType}
@@ -305,6 +317,7 @@ export function App() {
             )}
             {activeTab === 'pdv' && (
               <PosPage
+                key={activeAccount.id}
                 catalog={catalog}
                 quotes={quotes}
                 sales={sales}
@@ -316,6 +329,7 @@ export function App() {
             )}
             {activeTab === 'estoque' && (
               <StockPage
+                key={activeAccount.id}
                 stock={stock}
                 roleType={activeAccount.roleType}
                 onAdjustStock={handleAdjustStock}
@@ -325,6 +339,7 @@ export function App() {
             )}
             {activeTab === 'financeiro' && activeAccount.roleType === 'adm' && (
               <FinancialPage
+                key={activeAccount.id}
                 companyName={activeAccount.companyName}
                 cashFlow={cashFlow}
                 summary={summary}

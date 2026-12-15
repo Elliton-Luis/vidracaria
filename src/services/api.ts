@@ -1,7 +1,4 @@
-import {
-  createTenantSeed,
-  DEMO_CATALOG,
-} from '../data/demoSeed';
+import { createTenantSeed } from '../data/demoSeed';
 import { AccountSeedMode } from './accountStore';
 import { calculateQuote } from '../domain/quoteCalculator';
 import {
@@ -38,6 +35,9 @@ function getStorageKeys() {
   } as const;
 }
 
+function getCatalogSeed() {
+  return createTenantSeed(currentSeedMode).catalog;
+}
 function getQuotesSeed() {
   return createTenantSeed(currentSeedMode).quotes;
 }
@@ -120,7 +120,7 @@ function formatSequentialCode(prefix: string, existingCodes: string[]): string {
 }
 
 export async function getCatalog(): Promise<Catalog> {
-  return structuredClone(DEMO_CATALOG);
+  return structuredClone(getCatalogSeed());
 }
 
 export async function listQuotes(): Promise<Quote[]> {
@@ -144,7 +144,7 @@ export async function saveQuote(input: SaveQuoteInput): Promise<Quote> {
       discountCents: input.discountCents,
       allowEmptyItems: false,
     },
-    DEMO_CATALOG,
+    getCatalogSeed(),
   );
 
   const quotes = loadCollection<Quote>(getStorageKeys().quotes, getQuotesSeed);
@@ -573,6 +573,24 @@ export async function getFinancialSummary(): Promise<FinancialSummary> {
 }
 
 export async function resetDemoData(): Promise<void> {
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < globalThis.localStorage.length; i += 1) {
+        const key = globalThis.localStorage.key(i);
+        if (key && key.startsWith(STORAGE_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        globalThis.localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  memoryFallback.clear();
+
   saveCollection(getStorageKeys().quotes, getQuotesSeed());
   saveCollection(getStorageKeys().sales, getSalesSeed());
   saveCollection(getStorageKeys().stock, getStockSeed());

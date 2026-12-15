@@ -360,6 +360,7 @@ export function createDemoCashFlowSeed(): CashFlowEntry[] {
 }
 
 export interface TenantSeedBundle {
+  catalog: Catalog;
   stock: StockItem[];
   quotes: Quote[];
   sales: Sale[];
@@ -371,6 +372,7 @@ export function createTenantSeed(
 ): TenantSeedBundle {
   if (mode === 'empty') {
     return {
+      catalog: structuredClone(DEMO_CATALOG),
       stock: [],
       quotes: [],
       sales: [],
@@ -379,6 +381,84 @@ export function createTenantSeed(
   }
 
   if (mode === 'cristal') {
+    const cristalCatalog: Catalog = {
+      glasses: [
+        {
+          id: 'glass-temp-incolor-8',
+          name: 'Temperado Incolor Premium',
+          thicknessMm: 8,
+          sheetPriceCents: 87_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(87_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-incolor-8',
+        },
+        {
+          id: 'glass-temp-fume-8',
+          name: 'Temperado Fumê Obra',
+          thicknessMm: 8,
+          sheetPriceCents: 105_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(105_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-fume-8',
+        },
+        {
+          id: 'glass-temp-verde-10',
+          name: 'Temperado Verde Fachada',
+          thicknessMm: 10,
+          sheetPriceCents: 129_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(129_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-verde-10',
+        },
+        {
+          id: 'glass-laminado-10',
+          name: 'Laminado Acústico',
+          thicknessMm: 10,
+          sheetPriceCents: 156_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(156_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-lam-10',
+        },
+      ],
+      hardware: [
+        {
+          id: 'hw-kit-box',
+          name: 'Kit Box Inox Alto Padrão',
+          unit: 'kit',
+          unitPriceCents: 26_000,
+          stockItemId: 'stock-hw-kit-box',
+        },
+        {
+          id: 'hw-kit-porta',
+          name: 'Kit Porta Pivotante Pesada',
+          unit: 'kit',
+          unitPriceCents: 38_000,
+          stockItemId: 'stock-hw-kit-porta',
+        },
+        {
+          id: 'hw-puxador-inox',
+          name: 'Puxador Inox Escovado 60cm',
+          unit: 'un',
+          unitPriceCents: 18_500,
+          stockItemId: 'stock-hw-puxador',
+        },
+        {
+          id: 'hw-trinco-janela',
+          name: 'Fecho Concha Reforçado',
+          unit: 'un',
+          unitPriceCents: 6_800,
+          stockItemId: 'stock-hw-trinco',
+        },
+        {
+          id: 'hw-silicone',
+          name: 'Silicone Estrutural Neutro',
+          unit: 'un',
+          unitPriceCents: 4_500,
+          stockItemId: 'stock-acc-silicone',
+        },
+      ],
+    };
+
     const now = '2026-12-15T11:20:00-03:00';
     const q1Items: QuoteItemInput[] = [
       {
@@ -403,7 +483,7 @@ export function createTenantSeed(
         hardware: [{ hardwareId: 'hw-trinco-janela', quantity: 2 }],
       },
     ];
-    const calc1 = calculateQuote({ items: q1Items, discountCents: 25_000 }, DEMO_CATALOG);
+    const calc1 = calculateQuote({ items: q1Items, discountCents: 25_000 }, cristalCatalog);
 
     const q2Items: QuoteItemInput[] = [
       {
@@ -419,9 +499,10 @@ export function createTenantSeed(
         ],
       },
     ];
-    const calc2 = calculateQuote({ items: q2Items, discountCents: 15_000 }, DEMO_CATALOG);
+    const calc2 = calculateQuote({ items: q2Items, discountCents: 15_000 }, cristalCatalog);
 
     return {
+      catalog: cristalCatalog,
       stock: [
         {
           id: 'stock-chapa-verde-10',
@@ -597,6 +678,54 @@ export function createTenantSeed(
   }
 
   if (mode === 'horizonte') {
+    const horizonteCatalog: Catalog = {
+      glasses: [
+        {
+          id: 'glass-temp-incolor-8',
+          name: 'Temperado Incolor Balcão',
+          thicknessMm: 8,
+          sheetPriceCents: 72_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(72_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-incolor-8',
+        },
+        {
+          id: 'glass-comum-incolor-4',
+          name: 'Comum Incolor 4mm',
+          thicknessMm: 4,
+          sheetPriceCents: 36_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(36_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-comum-4',
+        },
+        {
+          id: 'glass-espelho-prata-4',
+          name: 'Espelho Prata Lapidado',
+          thicknessMm: 4,
+          sheetPriceCents: 75_000,
+          pricePerM2Cents: calculatePricePerM2FromSheet(75_000),
+          minAreaM2: 0.25,
+          stockItemId: 'stock-chapa-espelho-4',
+        },
+      ],
+      hardware: [
+        {
+          id: 'hw-kit-box',
+          name: 'Kit Box Econômico Branco',
+          unit: 'kit',
+          unitPriceCents: 15_500,
+          stockItemId: 'stock-hw-kit-box',
+        },
+        {
+          id: 'hw-silicone',
+          name: 'Silicone Neutro Bisnaga',
+          unit: 'un',
+          unitPriceCents: 2_600,
+          stockItemId: 'stock-acc-silicone',
+        },
+      ],
+    };
+
     const now = '2026-12-15T10:00:00-03:00';
     const hzItems: QuoteItemInput[] = [
       {
@@ -609,9 +738,10 @@ export function createTenantSeed(
         hardware: [{ hardwareId: 'hw-silicone', quantity: 1 }],
       },
     ];
-    const hzCalc = calculateQuote({ items: hzItems, discountCents: 0 }, DEMO_CATALOG);
+    const hzCalc = calculateQuote({ items: hzItems, discountCents: 0 }, horizonteCatalog);
 
     return {
+      catalog: horizonteCatalog,
       stock: [
         {
           id: 'stock-chapa-espelho-4',
@@ -706,6 +836,7 @@ export function createTenantSeed(
   }
 
   return {
+    catalog: structuredClone(DEMO_CATALOG),
     stock: createDemoStockSeed(),
     quotes: createDemoQuotesSeed(),
     sales: createDemoSalesSeed(),
