@@ -12,6 +12,36 @@ import {
 const MAX_DIMENSION_MM = 10_000;
 const MM2_PER_M2 = 1_000_000;
 
+/** Uma chapa padrão de vidro possui sempre 6 m² (3,00 m × 2,00 m). */
+export const GLASS_SHEET_AREA_M2 = 6;
+export const GLASS_SHEET_MAX_LONG_MM = 3_000;
+export const GLASS_SHEET_MAX_SHORT_MM = 2_000;
+
+/**
+ * Calcula o preço do m² a partir do valor da chapa inteira de 6 m²:
+ * valor da chapa × 2 ÷ 6.
+ */
+export function calculatePricePerM2FromSheet(sheetPriceCents: number): number {
+  return Math.round((sheetPriceCents * 2) / GLASS_SHEET_AREA_M2);
+}
+
+/**
+ * Calcula quantas chapas de 6 m² (3,00 m × 2,00 m) são necessárias para uma peça
+ * considerando rotação ótima (3000×2000 ou 2000×3000) e área total.
+ */
+export function calculateSheetsPerUnit(widthMm: number, heightMm: number): number {
+  const realAreaM2 = (widthMm * heightMm) / MM2_PER_M2;
+  const byArea = Math.max(1, Math.ceil(realAreaM2 / GLASS_SHEET_AREA_M2));
+
+  const orientLandscape =
+    Math.ceil(widthMm / GLASS_SHEET_MAX_LONG_MM) * Math.ceil(heightMm / GLASS_SHEET_MAX_SHORT_MM);
+  const orientPortrait =
+    Math.ceil(widthMm / GLASS_SHEET_MAX_SHORT_MM) * Math.ceil(heightMm / GLASS_SHEET_MAX_LONG_MM);
+  const byDimensions = Math.min(orientLandscape, orientPortrait);
+
+  return Math.max(byArea, byDimensions);
+}
+
 export interface CalculateQuoteInput {
   items: QuoteItemInput[];
   discountCents: number;
@@ -57,7 +87,20 @@ function calculateQuoteItem(
   const realAreaM2 = (item.widthMm * item.heightMm) / MM2_PER_M2;
   const minAreaM2 = glass.minAreaM2 ?? 0;
   const chargeableAreaM2 = Math.max(realAreaM2, minAreaM2);
-  const unitGlassCents = Math.round(chargeableAreaM2 * glass.pricePerM2Cents);
+
+  const effectivePricePerM2Cents =
+    glass.sheetPriceCents !== undefined
+      ? calculatePricePerM2FromSheet(glass.sheetPriceCents)
+      : glass.pricePerM2Cents;
+
+  const sheetsPerUnit = calculateSheetsPerUnit(item.widthMm, item.heightMm);
+  const exceedsSingleSheet = sheetsPerUnit > 1;
+  const totalSheetsRequired =
+    sheetsPerUnit > 1
+      ? sheetsPerUnit * item.quantity
+      : Math.max(1, Math.ceil((chargeableAreaM2 * item.quantity) / GLASS_SHEET_AREA_M2));
+
+  const unitGlassCents = Math.round(chargeableAreaM2 * effectivePricePerM2Cents);
 
   let unitHardwareCents = 0;
   for (const hwInput of item.hardware) {
@@ -82,6 +125,10 @@ function calculateQuoteItem(
     quantity: item.quantity,
     realAreaM2,
     chargeableAreaM2,
+    effectivePricePerM2Cents,
+    sheetsPerUnit,
+    totalSheetsRequired,
+    exceedsSingleSheet,
     unitGlassCents,
     unitHardwareCents,
     unitTotalCents,

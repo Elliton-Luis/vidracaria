@@ -6,6 +6,8 @@ export interface GlassCatalogItem {
   id: string;
   name: string;
   thicknessMm: GlassThicknessMm;
+  /** Preço da chapa inteira de 6 m² em centavos. Quando informado, m² = (sheetPriceCents * 2) / 6. */
+  sheetPriceCents?: number;
   pricePerM2Cents: number;
   minAreaM2?: number;
   stockItemId?: string;
@@ -50,6 +52,10 @@ export interface QuoteItemCalculated {
   quantity: number;
   realAreaM2: number;
   chargeableAreaM2: number;
+  effectivePricePerM2Cents: number;
+  sheetsPerUnit: number;
+  totalSheetsRequired: number;
+  exceedsSingleSheet: boolean;
   unitGlassCents: number;
   unitHardwareCents: number;
   unitTotalCents: number;

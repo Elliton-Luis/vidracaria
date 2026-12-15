@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -32,7 +33,11 @@ import {
   formatDateTimePtBr,
   parseBrlInputToCents,
 } from '../domain/formatters';
-import { calculateQuote } from '../domain/quoteCalculator';
+import {
+  calculatePricePerM2FromSheet,
+  calculateQuote,
+  GLASS_SHEET_AREA_M2,
+} from '../domain/quoteCalculator';
 import {
   AssemblyPreset,
   Catalog,
@@ -499,7 +504,12 @@ export function QuotePage({
 
               {/* 2. GLASS PICKER */}
               <div className="space-y-2">
-                <Label>Vidro</Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label>Vidro</Label>
+                  <span className="text-[11px] font-medium text-neutral-500">
+                    Chapa {GLASS_SHEET_AREA_M2}m² · m² = chapa × 2 ÷ 6
+                  </span>
+                </div>
                 <div
                   className="grid grid-cols-1 gap-2 sm:grid-cols-2"
                   role="radiogroup"
@@ -508,6 +518,10 @@ export function QuotePage({
                   {catalog.glasses.map((glass) => {
                     const isSelected = glassId === glass.id;
                     const visual = getGlassVisual(glass.id);
+                    const m2Price =
+                      glass.sheetPriceCents !== undefined
+                        ? calculatePricePerM2FromSheet(glass.sheetPriceCents)
+                        : glass.pricePerM2Cents;
                     return (
                       <button
                         key={glass.id}
@@ -533,7 +547,10 @@ export function QuotePage({
                               {glass.name} {glass.thicknessMm}mm
                             </div>
                             <div className="text-xs text-neutral-500 tabular">
-                              {formatCentsToBrl(glass.pricePerM2Cents)}/m²
+                              {formatCentsToBrl(m2Price)}/m²
+                              {glass.sheetPriceCents !== undefined && (
+                                <> · chapa {formatCentsToBrl(glass.sheetPriceCents)}</>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -635,6 +652,18 @@ export function QuotePage({
                   </div>
                 </div>
               </div>
+
+              {draftItemPreview.item?.exceedsSingleSheet && (
+                <Alert variant="warning" role="status" className="py-2.5 text-xs">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <strong>Acima do limite de 1 chapa (6 m² / 3,00 × 2,00 m):</strong> serão
+                    usadas{' '}
+                    <strong>{draftItemPreview.item.sheetsPerUnit} chapas por peça</strong> (
+                    {draftItemPreview.item.totalSheetsRequired} no total).
+                  </div>
+                </Alert>
+              )}
 
               {/* 4. COLLAPSIBLE HARDWARE PICKER (1 CLICK TO OPEN) */}
               <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/50">
@@ -738,8 +767,10 @@ export function QuotePage({
                   <div className="tabular">
                     <div className="text-xs font-medium text-neutral-500">
                       {formatAreaM2(draftItemPreview.item.chargeableAreaM2)}
-                      {isMinAreaApplied ? ' (mín.)' : ''} · Vidro{' '}
-                      {formatCentsToBrl(draftItemPreview.item.unitGlassCents)}
+                      {isMinAreaApplied ? ' (mín.)' : ''} ·{' '}
+                      {draftItemPreview.item.totalSheetsRequired}{' '}
+                      {draftItemPreview.item.totalSheetsRequired === 1 ? 'chapa' : 'chapas'} ·
+                      Vidro {formatCentsToBrl(draftItemPreview.item.unitGlassCents)}
                       {draftItemPreview.item.unitHardwareCents > 0
                         ? ` + Ferr. ${formatCentsToBrl(draftItemPreview.item.unitHardwareCents)}`
                         : ''}
@@ -786,6 +817,7 @@ export function QuotePage({
                 thicknessMm={selectedGlass?.thicknessMm}
                 selectedHardwareIds={activeHardwareIds}
                 areaM2={draftItemPreview.item?.realAreaM2}
+                sheetsPerUnit={draftItemPreview.item?.sheetsPerUnit ?? 1}
                 glassLabel={
                   selectedGlass ? `${selectedGlass.name} ${selectedGlass.thicknessMm}mm` : ''
                 }

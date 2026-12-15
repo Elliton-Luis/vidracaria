@@ -11,6 +11,7 @@ interface AssemblyPreviewSvgProps {
   thicknessMm?: GlassThicknessMm;
   selectedHardwareIds?: string[];
   areaM2?: number;
+  sheetsPerUnit?: number;
 }
 
 export function AssemblyPreviewSvg({
@@ -22,6 +23,7 @@ export function AssemblyPreviewSvg({
   thicknessMm = 8,
   selectedHardwareIds = [],
   areaM2,
+  sheetsPerUnit = 1,
 }: AssemblyPreviewSvgProps) {
   const uid = useId().replace(/:/g, '');
   const safeW = Number.isFinite(widthMm) && widthMm > 0 ? widthMm : 1000;
@@ -84,6 +86,11 @@ export function AssemblyPreviewSvg({
             })}{' '}
             m²
           </span>
+          {sheetsPerUnit > 1 && (
+            <span className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-900">
+              {sheetsPerUnit} chapas
+            </span>
+          )}
         </div>
       </div>
 
@@ -379,6 +386,19 @@ export function AssemblyPreviewSvg({
                 strokeLinejoin="round"
               />
             </>
+          )}
+
+          {/* Multi-sheet dashed seam indicator when piece exceeds 1 sheet (6m² / 3x2m) */}
+          {sheetsPerUnit > 1 && (
+            <line
+              x1={safeW >= safeH ? x + rectW / 2 : x}
+              y1={safeW >= safeH ? y : y + rectH / 2}
+              x2={safeW >= safeH ? x + rectW / 2 : x + rectW}
+              y2={safeW >= safeH ? y + rectH : y + rectH / 2}
+              stroke="#b45309"
+              strokeWidth="1.8"
+              strokeDasharray="5 4"
+            />
           )}
 
           {/* Architectural Width Dimension Line (Bottom) */}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildSaleItemsFromQuote, calculateQuote } from './quoteCalculator';
+import {
+  buildSaleItemsFromQuote,
+  calculatePricePerM2FromSheet,
+  calculateQuote,
+  calculateSheetsPerUnit,
+} from './quoteCalculator';
 import { Catalog, DomainValidationError, Quote } from './types';
 
 const TEST_CATALOG: Catalog = {
@@ -174,6 +179,81 @@ describe('calculateQuote', () => {
         ),
       ).toThrow(DomainValidationError);
     }
+  });
+  it('test_calculateQuote_whenSheetPriceProvided_computesM2AsSheetTimesTwoDividedBySix', () => {
+    const sheetCatalog: Catalog = {
+      glasses: [
+        {
+          id: 'g-sheet',
+          name: 'Temperado 8mm',
+          thicknessMm: 8,
+          sheetPriceCents: 90_000, // R$ 900,00 -> 900 * 2 / 6 = R$ 300,00/m2
+          pricePerM2Cents: 1, // deve ser ignorado quando sheetPriceCents existir
+          minAreaM2: 0.25,
+        },
+      ],
+      hardware: [],
+    };
+
+    expect(calculatePricePerM2FromSheet(90_000)).toBe(30_000);
+
+    const result = calculateQuote(
+      {
+        items: [
+          {
+            id: 'i-sheet',
+            preset: 'box',
+            glassId: 'g-sheet',
+            widthMm: 1000,
+            heightMm: 2000,
+            quantity: 1,
+            hardware: [],
+          },
+        ],
+        discountCents: 0,
+      },
+      sheetCatalog,
+    );
+
+    expect(result.calculatedItems[0].effectivePricePerM2Cents).toBe(30_000);
+    expect(result.calculatedItems[0].unitGlassCents).toBe(60_000);
+    expect(result.calculatedItems[0].sheetsPerUnit).toBe(1);
+    expect(result.calculatedItems[0].exceedsSingleSheet).toBe(false);
+  });
+
+  it('test_calculateSheetsPerUnit_whenExceedingSingle6m2SheetDimensions_returnsMultipleSheets', () => {
+    // Cabe em 1 chapa (3000x2000mm = 6m2)
+    expect(calculateSheetsPerUnit(2800, 1900)).toBe(1);
+    expect(calculateSheetsPerUnit(1900, 2800)).toBe(1); // rotacionado cabe
+
+    // Excede comprimento de 3000mm -> 2 chapas
+    expect(calculateSheetsPerUnit(3200, 1500)).toBe(2);
+
+    // Excede 2000mm nos dois eixos (2500x2500 = 6.25m2) -> 2 chapas
+    expect(calculateSheetsPerUnit(2500, 2500)).toBe(2);
+
+    // Verifica propagação no cálculo do orçamento
+    const result = calculateQuote(
+      {
+        items: [
+          {
+            id: 'i-large',
+            preset: 'chapa',
+            glassId: 'g-8mm',
+            widthMm: 3500,
+            heightMm: 2200,
+            quantity: 2,
+            hardware: [],
+          },
+        ],
+        discountCents: 0,
+      },
+      TEST_CATALOG,
+    );
+
+    expect(result.calculatedItems[0].exceedsSingleSheet).toBe(true);
+    expect(result.calculatedItems[0].sheetsPerUnit).toBe(2);
+    expect(result.calculatedItems[0].totalSheetsRequired).toBe(4);
   });
 });
 
