@@ -65,7 +65,7 @@ export function FinancialPage({ cashFlow, summary, onAddEntry }: FinancialPagePr
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-neutral-950">
+        <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">
           Financeiro — Fluxo de Caixa
         </h2>
         <p className="text-sm text-neutral-600">
@@ -94,7 +94,7 @@ export function FinancialPage({ cashFlow, summary, onAddEntry }: FinancialPagePr
           </p>
         </Card>
 
-        <Card className="bg-neutral-50/80 p-5">
+        <Card className="border-neutral-900 bg-white p-5">
           <div className="flex items-center justify-between text-sm font-medium text-neutral-600">
             <span>Saldo Atual {isNegativeBalance ? '(Negativo)' : ''}</span>
             <Wallet className="h-4 w-4 text-neutral-900" aria-hidden="true" />
@@ -186,15 +186,15 @@ export function FinancialPage({ cashFlow, summary, onAddEntry }: FinancialPagePr
         {cashFlow.length === 0 ? (
           <Card className="p-4 text-sm text-neutral-500">Nenhum lançamento registrado.</Card>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <div className="overflow-x-auto rounded-2xl border-2 border-neutral-200/90 bg-white shadow-[0_2px_8px_rgba(10,10,10,0.03)]">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-700">
-                  <th className="px-4 py-2.5 font-semibold">Data</th>
-                  <th className="px-4 py-2.5 font-semibold">Tipo</th>
-                  <th className="px-4 py-2.5 font-semibold">Categoria</th>
-                  <th className="px-4 py-2.5 font-semibold">Descrição</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Valor</th>
+                <tr className="border-b-2 border-neutral-200 bg-neutral-50/90 text-xs uppercase tracking-wider text-neutral-600">
+                  <th className="px-4 py-3 font-bold">Data</th>
+                  <th className="px-4 py-3 font-bold">Tipo</th>
+                  <th className="px-4 py-3 font-bold">Categoria</th>
+                  <th className="px-4 py-3 font-bold">Descrição</th>
+                  <th className="px-4 py-3 text-right font-bold">Valor</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200">

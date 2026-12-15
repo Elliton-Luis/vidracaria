@@ -106,7 +106,7 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-neutral-950">Estoque</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">Estoque</h2>
           <p className="text-sm text-neutral-600">
             Controle de chapas, ferragens e acessórios com alertas automáticos de reposição.
           </p>
@@ -140,7 +140,7 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
         </Alert>
       )}
 
-      <Card className="bg-neutral-50/70">
+      <Card className="bg-white">
         <CardHeader>
           <CardTitle>Ajuste Manual</CardTitle>
         </CardHeader>
@@ -197,17 +197,17 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
           Nenhum item em alerta de estoque baixo ou zerado.
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+        <div className="overflow-x-auto rounded-2xl border-2 border-neutral-200/90 bg-white shadow-[0_2px_8px_rgba(10,10,10,0.03)]">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-700">
-                <th className="px-4 py-2.5 font-semibold">SKU</th>
-                <th className="px-4 py-2.5 font-semibold">Item</th>
-                <th className="px-4 py-2.5 font-semibold">Categoria</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Atual</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Mínimo</th>
-                <th className="px-4 py-2.5 font-semibold">Status</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Ajuste Rápido</th>
+              <tr className="border-b-2 border-neutral-200 bg-neutral-50/90 text-xs uppercase tracking-wider text-neutral-600">
+                <th className="px-4 py-3 font-bold">SKU</th>
+                <th className="px-4 py-3 font-bold">Item</th>
+                <th className="px-4 py-3 font-bold">Categoria</th>
+                <th className="px-4 py-3 text-right font-bold">Atual</th>
+                <th className="px-4 py-3 text-right font-bold">Mínimo</th>
+                <th className="px-4 py-3 font-bold">Status</th>
+                <th className="px-4 py-3 text-right font-bold">Ajuste Rápido</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-200">

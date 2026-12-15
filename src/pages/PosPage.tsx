@@ -188,7 +188,7 @@ export function PosPage({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-neutral-950">PDV — Ponto de Venda</h2>
+        <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">PDV — Ponto de Venda</h2>
         <p className="text-sm text-neutral-600">
           Converta orçamentos ou registre vendas diretas com baixa de estoque e entrada no caixa.
         </p>
@@ -238,7 +238,7 @@ export function PosPage({
               </Select>
             </div>
 
-            <hr className="border-neutral-200" />
+            <hr className="border-t-2 border-neutral-100" />
 
             <div className="space-y-3">
               <h4 className="text-sm font-semibold text-neutral-900">Adicionar Item Avulso</h4>
@@ -288,14 +288,14 @@ export function PosPage({
               </div>
             </div>
 
-            <hr className="border-neutral-200" />
+            <hr className="border-t-2 border-neutral-100" />
 
             <div className="space-y-2">
               <h4 className="text-sm font-semibold text-neutral-900">
                 Carrinho ({items.length})
               </h4>
               {items.length === 0 ? (
-                <p className="rounded-md border border-dashed border-neutral-300 p-3 text-xs text-neutral-500">
+                <p className="rounded-xl border-2 border-dashed border-neutral-200 bg-neutral-50/70 p-4 text-center text-xs text-neutral-500">
                   Nenhum item no caixa. Carregue um orçamento ou adicione um item acima.
                 </p>
               ) : (
@@ -303,7 +303,7 @@ export function PosPage({
                   {items.map((item, idx) => (
                     <div
                       key={`${item.description}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-200 px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-neutral-200 bg-white px-3.5 py-2.5"
                     >
                       <div>
                         <div className="text-sm font-semibold text-neutral-950">
@@ -334,7 +334,7 @@ export function PosPage({
           </CardContent>
         </Card>
 
-        <Card className="md:col-span-5 bg-neutral-50/70" aria-label="Fechamento da venda">
+        <Card className="md:col-span-5 border-neutral-300/90 bg-white" aria-label="Fechamento da venda">
           <CardHeader>
             <CardTitle>Fechamento</CardTitle>
           </CardHeader>
@@ -386,20 +386,22 @@ export function PosPage({
               <span>Dar baixa automática no estoque</span>
             </label>
 
-            <hr className="border-neutral-200" />
+            <hr className="border-t-2 border-neutral-100" />
 
-            <div className="space-y-1.5 text-sm tabular">
+            <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/80 p-3.5 space-y-1.5 text-sm tabular">
               <div className="flex justify-between">
                 <span className="text-neutral-600">Subtotal</span>
-                <span>{formatCentsToBrl(subtotalCents)}</span>
+                <span className="font-semibold">{formatCentsToBrl(subtotalCents)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-neutral-600">Desconto</span>
-                <span>-{formatCentsToBrl(discountCents >= 0 ? discountCents : 0)}</span>
+                <span className="font-semibold text-neutral-700">
+                  -{formatCentsToBrl(discountCents >= 0 ? discountCents : 0)}
+                </span>
               </div>
-              <div className="flex items-baseline justify-between pt-1">
+              <div className="flex items-baseline justify-between border-t border-neutral-200 pt-2 mt-1">
                 <strong className="text-base text-neutral-950">Total a Receber</strong>
-                <span className="text-2xl font-bold text-neutral-950">
+                <span className="text-2xl font-extrabold tracking-tight text-neutral-950">
                   {formatCentsToBrl(totalCents)}
                 </span>
               </div>
@@ -422,15 +424,15 @@ export function PosPage({
         {sales.length === 0 ? (
           <Card className="p-4 text-sm text-neutral-500">Nenhuma venda registrada ainda.</Card>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <div className="overflow-x-auto rounded-2xl border-2 border-neutral-200/90 bg-white shadow-[0_2px_8px_rgba(10,10,10,0.03)]">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-700">
-                  <th className="px-4 py-2.5 font-semibold">Código</th>
-                  <th className="px-4 py-2.5 font-semibold">Cliente</th>
-                  <th className="px-4 py-2.5 font-semibold">Pagamento</th>
-                  <th className="px-4 py-2.5 font-semibold">Data</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Total</th>
+                <tr className="border-b-2 border-neutral-200 bg-neutral-50/90 text-xs uppercase tracking-wider text-neutral-600">
+                  <th className="px-4 py-3 font-bold">Código</th>
+                  <th className="px-4 py-3 font-bold">Cliente</th>
+                  <th className="px-4 py-3 font-bold">Pagamento</th>
+                  <th className="px-4 py-3 font-bold">Data</th>
+                  <th className="px-4 py-3 text-right font-bold">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-200">
