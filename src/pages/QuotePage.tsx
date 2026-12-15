@@ -1,14 +1,18 @@
 import {
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronUp,
+  FileText,
   Minus,
   Pencil,
   Plus,
   Sparkles,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AssemblyPreviewSvg } from '../components/AssemblyPreviewSvg';
 import {
   AssemblySprite,
@@ -66,6 +70,10 @@ export function QuotePage({
 }: QuotePageProps) {
   const defaultGlassId = catalog.glasses[0]?.id ?? '';
 
+  const [viewMode, setViewMode] = useState<'simulador' | 'salvos'>('simulador');
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(quotes[0]?.id ?? null);
+  const [showHardwarePicker, setShowHardwarePicker] = useState(false);
+
   const [customerName, setCustomerName] = useState('');
   const [discountInput, setDiscountInput] = useState('0,00');
   const [quoteItems, setQuoteItems] = useState<QuoteItemInput[]>([]);
@@ -81,6 +89,21 @@ export function QuotePage({
   const [formError, setFormError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (quotes.length === 0) {
+      setSelectedQuoteId(null);
+      return;
+    }
+    if (!selectedQuoteId || !quotes.some((q) => q.id === selectedQuoteId)) {
+      setSelectedQuoteId(quotes[0].id);
+    }
+  }, [quotes, selectedQuoteId]);
+
+  const selectedQuote = useMemo(
+    () => quotes.find((q) => q.id === selectedQuoteId) ?? quotes[0] ?? null,
+    [quotes, selectedQuoteId],
+  );
 
   const selectedGlass = catalog.glasses.find((g) => g.id === glassId) ?? catalog.glasses[0];
   const presetMeta = PRESET_META[preset];
@@ -170,6 +193,7 @@ export function QuotePage({
     if (catalog.glasses.some((g) => g.id === presetMeta.recommendedGlassId)) {
       setGlassId(presetMeta.recommendedGlassId);
     }
+    setShowHardwarePicker(true);
   }
 
   function handleToggleHardware(hardwareId: string, checked: boolean) {
@@ -251,6 +275,7 @@ export function QuotePage({
     setQuoteItems((prev) => [...prev, newItem]);
     setSelectedHardware({});
     setQuantityInput('1');
+    setShowHardwarePicker(false);
   }
 
   function handleStartEditItem(itemId: string) {
@@ -269,6 +294,7 @@ export function QuotePage({
       hwMap[hw.hardwareId] = hw.quantity;
     }
     setSelectedHardware(hwMap);
+    setShowHardwarePicker(target.hardware.length > 0);
     setFormError(null);
     setFeedback(null);
   }
@@ -317,6 +343,7 @@ export function QuotePage({
       setDiscountInput('0,00');
       setQuoteItems([]);
       setEditingItemId(null);
+      setSelectedQuoteId(saved.id);
 
       if (sendToPosAfter) {
         onSendQuoteToPos(saved);
@@ -335,21 +362,54 @@ export function QuotePage({
     draftItemPreview.item.chargeableAreaM2 > draftItemPreview.item.realAreaM2;
 
   return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-6">
+      {/* CLEAN TOP BAR WITH VIEW SWITCHER */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">
-            Simulador de Orçamento
-          </h2>
-          <p className="mt-0.5 text-sm text-neutral-600">
-            Escolha o modelo, ajuste medidas e ferragens e visualize a prévia técnica em tempo real.
+          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">Orçamentos</h2>
+          <p className="text-sm text-neutral-600">
+            Simule novos itens ou consulte orçamentos salvos em até 2 cliques.
           </p>
         </div>
-        {quoteItems.length > 0 && (
-          <Badge variant="info" className="px-3 py-1 text-xs">
-            {quoteItems.length} {quoteItems.length === 1 ? 'item no orçamento' : 'itens no orçamento'}
-          </Badge>
-        )}
+
+        <div className="inline-flex rounded-2xl border-2 border-neutral-200 bg-white p-1 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setViewMode('simulador')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all cursor-pointer',
+              viewMode === 'simulador'
+                ? 'bg-neutral-950 text-white shadow-xs'
+                : 'text-neutral-700 hover:bg-neutral-100',
+            )}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Novo Orçamento</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('salvos')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all cursor-pointer',
+              viewMode === 'salvos'
+                ? 'bg-neutral-950 text-white shadow-xs'
+                : 'text-neutral-700 hover:bg-neutral-100',
+            )}
+          >
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            <span>Orçamentos Salvos</span>
+            <span
+              className={cn(
+                'rounded-md px-1.5 py-0.5 text-xs font-bold tabular',
+                viewMode === 'salvos'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-neutral-100 text-neutral-700',
+              )}
+            >
+              {quotes.length}
+            </span>
+          </button>
+        </div>
       </div>
 
       {formError && (
@@ -359,656 +419,688 @@ export function QuotePage({
       )}
       {feedback && (
         <Alert variant="success" role="status">
-          {feedback}
+          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+            <span>{feedback}</span>
+            {viewMode === 'simulador' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setViewMode('salvos')}
+                className="h-7 bg-white"
+              >
+                Ver salvos
+              </Button>
+            )}
+          </div>
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* LEFT COLUMN: INTERACTIVE SIMULATOR */}
-        <Card className="lg:col-span-7" aria-label="Simulador de montagem de item">
-          <CardHeader className="flex-row items-center justify-between border-b-2 border-neutral-100 pb-4">
-            <div>
+      {viewMode === 'simulador' ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* LEFT: SIMULATOR */}
+          <Card className="lg:col-span-7" aria-label="Simulador de montagem de item">
+            <CardHeader className="flex-row items-center justify-between border-b-2 border-neutral-100 pb-4">
               <CardTitle>
-                {editingItemId ? 'Editando Item do Orçamento' : 'Configurar Item'}
+                {editingItemId ? 'Editando Item' : 'Configurar Item'}
               </CardTitle>
-              <p className="text-xs text-neutral-500">
-                Selecione o tipo de montagem, o vidro e as ferragens compatíveis.
-              </p>
-            </div>
-            {editingItemId && (
-              <Button variant="ghost" size="sm" onClick={handleCancelEdit}>
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Cancelar</span>
-              </Button>
-            )}
-          </CardHeader>
+              {editingItemId && (
+                <Button variant="ghost" size="sm" onClick={handleCancelEdit}>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Cancelar</span>
+                </Button>
+              )}
+            </CardHeader>
 
-          <CardContent className="space-y-6 pt-5">
-            {/* 1. VISUAL PRESET PICKER WITH SPRITES */}
-            <div className="space-y-2.5">
-              <Label>1. Tipo de Montagem</Label>
-              <div
-                className="grid grid-cols-2 gap-2.5 sm:grid-cols-5"
-                role="radiogroup"
-                aria-label="Tipo de Montagem"
-              >
-                {PRESET_ORDER.map((presetKey) => {
-                  const meta = PRESET_META[presetKey];
-                  const isSelected = preset === presetKey;
-                  return (
-                    <button
-                      key={presetKey}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      onClick={() => handleSelectPreset(presetKey)}
-                      className={cn(
-                        'group relative flex flex-col items-center gap-1.5 rounded-xl border-2 p-3 text-center transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950',
-                        isSelected
-                          ? 'border-neutral-950 bg-neutral-950/[0.03] shadow-xs'
-                          : 'border-neutral-200 bg-white hover:border-neutral-400 hover:bg-neutral-50/60',
-                      )}
-                    >
-                      {isSelected && (
-                        <span
-                          className="absolute top-2 right-2 flex h-4 w-4 items-center justify-center rounded-full bg-neutral-950 text-white"
-                          aria-hidden="true"
-                        >
-                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                        </span>
-                      )}
-                      <AssemblySprite
-                        preset={presetKey}
-                        glassIdOrName={isSelected ? selectedGlass?.id : undefined}
-                        size={46}
-                        className="transition-transform duration-150 group-hover:scale-105"
-                      />
-                      <span
-                        className={cn(
-                          'text-xs font-bold leading-tight',
-                          isSelected ? 'text-neutral-950' : 'text-neutral-700',
-                        )}
-                      >
-                        {meta.shortLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 2. GLASS PICKER WITH VISUAL SWATCHES */}
-            <div className="space-y-2.5">
-              <Label>2. Vidro e Espessura</Label>
-              <div
-                className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-                role="radiogroup"
-                aria-label="Vidro e Espessura"
-              >
-                {catalog.glasses.map((glass) => {
-                  const isSelected = glassId === glass.id;
-                  const visual = getGlassVisual(glass.id);
-                  return (
-                    <button
-                      key={glass.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      onClick={() => setGlassId(glass.id)}
-                      className={cn(
-                        'flex items-center justify-between gap-3 rounded-xl border-2 px-3 py-2.5 text-left transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950',
-                        isSelected
-                          ? 'border-neutral-950 bg-neutral-950/[0.03] shadow-xs'
-                          : 'border-neutral-200 bg-white hover:border-neutral-400',
-                      )}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="h-8 w-8 shrink-0 rounded-lg border-2 border-neutral-300 shadow-inner"
-                          style={{ background: visual.swatchBg }}
-                          aria-hidden="true"
-                        />
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-bold text-neutral-950">
-                            {glass.name}
-                          </div>
-                          <div className="text-xs font-medium text-neutral-500 tabular">
-                            {glass.thicknessMm}mm · {formatCentsToBrl(glass.pricePerM2Cents)}/m²
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={cn(
-                          'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-                          isSelected
-                            ? 'border-neutral-950 bg-neutral-950 text-white'
-                            : 'border-neutral-300 bg-white',
-                        )}
-                        aria-hidden="true"
-                      >
-                        {isSelected && <Check className="h-3 w-3" strokeWidth={3} />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3. DIMENSIONS + QUICK SIZES + QUANTITY */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>3. Medidas e Quantidade</Label>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-neutral-500">Padrões:</span>
-                  {presetMeta.quickSizes.map((size) => {
-                    const isCurrentSize =
-                      Number(widthInput) === size.widthMm && Number(heightInput) === size.heightMm;
+            <CardContent className="space-y-5 pt-5">
+              {/* 1. PRESET SPRITES */}
+              <div className="space-y-2">
+                <Label>Modelo</Label>
+                <div
+                  className="grid grid-cols-3 gap-2 sm:grid-cols-5"
+                  role="radiogroup"
+                  aria-label="Tipo de Montagem"
+                >
+                  {PRESET_ORDER.map((presetKey) => {
+                    const meta = PRESET_META[presetKey];
+                    const isSelected = preset === presetKey;
                     return (
                       <button
-                        key={size.label}
+                        key={presetKey}
                         type="button"
-                        onClick={() => {
-                          setWidthInput(String(size.widthMm));
-                          setHeightInput(String(size.heightMm));
-                        }}
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => handleSelectPreset(presetKey)}
                         className={cn(
-                          'rounded-lg border-[1.5px] px-2 py-0.5 text-[11px] font-semibold tabular transition-colors cursor-pointer',
-                          isCurrentSize
-                            ? 'border-neutral-950 bg-neutral-950 text-white'
-                            : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-400 hover:bg-white',
+                          'group relative flex flex-col items-center gap-1 rounded-xl border-2 p-2.5 text-center transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950',
+                          isSelected
+                            ? 'border-neutral-950 bg-neutral-950/[0.03] shadow-xs'
+                            : 'border-neutral-200 bg-white hover:border-neutral-400',
                         )}
                       >
-                        {size.label}
+                        <AssemblySprite
+                          preset={presetKey}
+                          glassIdOrName={isSelected ? selectedGlass?.id : undefined}
+                          size={42}
+                          className="transition-transform group-hover:scale-105"
+                        />
+                        <span
+                          className={cn(
+                            'text-xs font-bold',
+                            isSelected ? 'text-neutral-950' : 'text-neutral-700',
+                          )}
+                        >
+                          {meta.shortLabel}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="item-width">Largura (mm)</Label>
-                  <Input
-                    id="item-width"
-                    type="number"
-                    min={1}
-                    max={10000}
-                    className="tabular"
-                    value={widthInput}
-                    onChange={(e) => setWidthInput(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="item-height">Altura (mm)</Label>
-                  <Input
-                    id="item-height"
-                    type="number"
-                    min={1}
-                    max={10000}
-                    className="tabular"
-                    value={heightInput}
-                    onChange={(e) => setHeightInput(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="item-qty">Quantidade</Label>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-11 md:h-10 w-10 shrink-0 rounded-xl"
-                      aria-label="Diminuir quantidade"
-                      onClick={() => handleItemQuantityDelta(-1)}
-                    >
-                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                    <Input
-                      id="item-qty"
-                      type="number"
-                      min={1}
-                      className="text-center tabular px-2"
-                      value={quantityInput}
-                      onChange={(e) => setQuantityInput(e.target.value)}
-                    />
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="h-11 md:h-10 w-10 shrink-0 rounded-xl"
-                      aria-label="Aumentar quantidade"
-                      onClick={() => handleItemQuantityDelta(1)}
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 4. HARDWARE WITH SPRITES & RECOMMENDED KIT */}
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label>4. Ferragens e Acessórios</Label>
-                {presetMeta.recommendedHardware.length > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleApplyRecommendedKit}
-                    className="h-7 rounded-lg px-2.5 text-xs"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Aplicar kit recomendado</span>
-                  </Button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {catalog.hardware.map((hw) => {
-                  const qty = selectedHardware[hw.id] ?? 0;
-                  const isChecked = qty > 0;
-                  return (
-                    <div
-                      key={hw.id}
-                      className={cn(
-                        'flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 transition-all duration-150',
-                        isChecked
-                          ? 'border-neutral-950 bg-neutral-950/[0.03]'
-                          : 'border-neutral-200 bg-white hover:border-neutral-300',
-                      )}
-                    >
-                      <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 shrink-0 rounded accent-neutral-950"
-                          checked={isChecked}
-                          onChange={(e) => handleToggleHardware(hw.id, e.target.checked)}
-                        />
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50">
-                          <HardwareSprite hardwareId={hw.id} size={28} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-bold text-neutral-900">
-                            {hw.name}
-                          </div>
-                          <div className="text-[11px] font-medium text-neutral-500 tabular">
-                            {formatCentsToBrl(hw.unitPriceCents)}/{hw.unit}
-                          </div>
-                        </div>
-                      </label>
-
-                      {isChecked && (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            aria-label={`Remover 1 ${hw.name}`}
-                            onClick={() => handleHardwareQtyDelta(hw.id, -1)}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-neutral-200 bg-white text-neutral-800 hover:border-neutral-900 cursor-pointer"
-                          >
-                            <Minus className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                          <span className="w-6 text-center text-xs font-bold tabular text-neutral-950">
-                            {qty}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Adicionar 1 ${hw.name}`}
-                            onClick={() => handleHardwareQtyDelta(hw.id, 1)}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-neutral-200 bg-white text-neutral-800 hover:border-neutral-900 cursor-pointer"
-                          >
-                            <Plus className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* LIVE ITEM CALCULATION BAR + ADD BUTTON */}
-            <div className="rounded-2xl border-2 border-neutral-200 bg-neutral-50/90 p-4 space-y-3">
-              {draftItemPreview.item ? (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs tabular">
-                  <div>
-                    <span className="block font-medium text-neutral-500">Área cobrável</span>
-                    <strong className="text-sm text-neutral-950">
-                      {formatAreaM2(draftItemPreview.item.chargeableAreaM2)}
-                    </strong>
-                    {isMinAreaApplied && (
-                      <span className="block text-[10px] font-semibold text-amber-700">
-                        mín. aplicado
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <span className="block font-medium text-neutral-500">Vidro (un.)</span>
-                    <strong className="text-sm text-neutral-950">
-                      {formatCentsToBrl(draftItemPreview.item.unitGlassCents)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="block font-medium text-neutral-500">Ferragens (un.)</span>
-                    <strong className="text-sm text-neutral-950">
-                      {formatCentsToBrl(draftItemPreview.item.unitHardwareCents)}
-                    </strong>
-                  </div>
-                  <div className="sm:text-right">
-                    <span className="block font-medium text-neutral-500">
-                      Total do Item ({draftItemPreview.item.quantity}x)
-                    </span>
-                    <strong className="text-base font-extrabold text-neutral-950">
-                      {formatCentsToBrl(draftItemPreview.item.lineTotalCents)}
-                    </strong>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm font-medium text-red-700">{draftItemPreview.error}</p>
-              )}
-
-              <Button
-                className="w-full h-11"
-                onClick={handleAddOrUpdateItem}
-                disabled={Boolean(draftItemPreview.error)}
-              >
-                {editingItemId ? (
-                  <>
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                    <span>Atualizar Item no Orçamento</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Adicionar Item ao Orçamento</span>
-                  </>
-                )}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* RIGHT COLUMN: LIVE TECHNICAL PREVIEW + QUOTE SUMMARY */}
-        <Card
-          className="lg:col-span-5 lg:sticky lg:top-24 border-neutral-300/90 bg-white"
-          aria-label="Resumo e prévia do orçamento"
-        >
-          <CardHeader className="border-b-2 border-neutral-100 pb-4">
-            <CardTitle>Prévia Técnica &amp; Resumo</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5 pt-5">
-            <AssemblyPreviewSvg
-              preset={preset}
-              widthMm={Number(widthInput)}
-              heightMm={Number(heightInput)}
-              glassId={selectedGlass?.id}
-              thicknessMm={selectedGlass?.thicknessMm}
-              selectedHardwareIds={activeHardwareIds}
-              areaM2={draftItemPreview.item?.realAreaM2}
-              glassLabel={
-                selectedGlass ? `${selectedGlass.name} ${selectedGlass.thicknessMm}mm` : ''
-              }
-            />
-
-            {/* ITEMS IN QUOTE CART */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-600">
-                  Itens no Orçamento ({quoteItems.length})
-                </h4>
-                {quoteItems.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuoteItems([]);
-                      setEditingItemId(null);
-                    }}
-                    className="text-xs font-semibold text-neutral-500 hover:text-red-700 cursor-pointer"
-                  >
-                    Limpar tudo
-                  </button>
-                )}
-              </div>
-
-              {quoteItems.length === 0 ? (
-                <div className="rounded-xl border-2 border-dashed border-neutral-200 bg-neutral-50/70 p-4 text-center text-xs text-neutral-500">
-                  Nenhum item adicionado ainda. Configure ao lado e clique em{' '}
-                  <strong className="text-neutral-800">Adicionar Item ao Orçamento</strong>.
-                </div>
-              ) : (
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
-                  {quoteCalculation.result?.calculatedItems.map((calc) => {
-                    const rawItem = quoteItems.find((i) => i.id === calc.id);
-                    const isBeingEdited = editingItemId === calc.id;
+              {/* 2. GLASS PICKER */}
+              <div className="space-y-2">
+                <Label>Vidro</Label>
+                <div
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                  role="radiogroup"
+                  aria-label="Vidro e Espessura"
+                >
+                  {catalog.glasses.map((glass) => {
+                    const isSelected = glassId === glass.id;
+                    const visual = getGlassVisual(glass.id);
                     return (
-                      <div
-                        key={calc.id}
+                      <button
+                        key={glass.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() => setGlassId(glass.id)}
                         className={cn(
-                          'flex items-center gap-3 rounded-xl border-2 p-2.5 transition-colors',
-                          isBeingEdited
-                            ? 'border-neutral-950 bg-neutral-50'
-                            : 'border-neutral-200 bg-white',
+                          'flex items-center justify-between gap-2.5 rounded-xl border-2 px-3 py-2 text-left transition-all cursor-pointer',
+                          isSelected
+                            ? 'border-neutral-950 bg-neutral-950/[0.03]'
+                            : 'border-neutral-200 bg-white hover:border-neutral-400',
                         )}
                       >
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50">
-                          <AssemblySprite
-                            preset={calc.preset}
-                            glassIdOrName={rawItem?.glassId ?? calc.glassName}
-                            size={40}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="h-7 w-7 shrink-0 rounded-lg border-2 border-neutral-300"
+                            style={{ background: visual.swatchBg }}
+                            aria-hidden="true"
                           />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <strong className="truncate text-sm text-neutral-950">
-                              {calc.quantity}x {PRESET_META[calc.preset].shortLabel} ·{' '}
-                              {calc.glassName} {calc.thicknessMm}mm
-                            </strong>
-                          </div>
-                          <div className="text-xs text-neutral-500 tabular">
-                            {calc.widthMm}×{calc.heightMm}mm ({formatAreaM2(calc.chargeableAreaM2)})
-                            {calc.unitHardwareCents > 0 && (
-                              <> · Ferr. {formatCentsToBrl(calc.unitHardwareCents)}</>
-                            )}
-                          </div>
-                          <div className="mt-0.5 text-sm font-extrabold text-neutral-950 tabular">
-                            {formatCentsToBrl(calc.lineTotalCents)}
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-neutral-950">
+                              {glass.name} {glass.thicknessMm}mm
+                            </div>
+                            <div className="text-xs text-neutral-500 tabular">
+                              {formatCentsToBrl(glass.pricePerM2Cents)}/m²
+                            </div>
                           </div>
                         </div>
-                        <div className="flex flex-col gap-1 shrink-0">
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            className="h-7 w-7 rounded-lg"
-                            aria-label="Editar item"
-                            onClick={() => handleStartEditItem(calc.id)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="icon"
-                            className="h-7 w-7 rounded-lg"
-                            aria-label="Remover item"
-                            onClick={() => handleRemoveItem(calc.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </div>
+                        {isSelected && (
+                          <Check className="h-4 w-4 shrink-0 text-neutral-950" strokeWidth={3} />
+                        )}
+                      </button>
                     );
                   })}
                 </div>
-              )}
-            </div>
-
-            <hr className="border-t-2 border-neutral-100" />
-
-            {/* CLIENT & DISCOUNT */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="quote-customer">Cliente</Label>
-                <Input
-                  id="quote-customer"
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Ex: Construtora Horizonte"
-                />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="quote-discount">Desconto (R$)</Label>
-                <Input
-                  id="quote-discount"
-                  type="text"
-                  inputMode="decimal"
-                  className="tabular"
-                  value={discountInput}
-                  onChange={(e) => setDiscountInput(e.target.value)}
-                />
+
+              {/* 3. DIMENSIONS + QUICK SIZES */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label>Medidas</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {presetMeta.quickSizes.map((size) => {
+                      const isCurrentSize =
+                        Number(widthInput) === size.widthMm &&
+                        Number(heightInput) === size.heightMm;
+                      return (
+                        <button
+                          key={size.label}
+                          type="button"
+                          onClick={() => {
+                            setWidthInput(String(size.widthMm));
+                            setHeightInput(String(size.heightMm));
+                          }}
+                          className={cn(
+                            'rounded-lg border-[1.5px] px-2 py-0.5 text-[11px] font-semibold tabular transition-colors cursor-pointer',
+                            isCurrentSize
+                              ? 'border-neutral-950 bg-neutral-950 text-white'
+                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-400',
+                          )}
+                        >
+                          {size.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="item-width">Largura (mm)</Label>
+                    <Input
+                      id="item-width"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      className="tabular"
+                      value={widthInput}
+                      onChange={(e) => setWidthInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="item-height">Altura (mm)</Label>
+                    <Input
+                      id="item-height"
+                      type="number"
+                      min={1}
+                      max={10000}
+                      className="tabular"
+                      value={heightInput}
+                      onChange={(e) => setHeightInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="item-qty">Qtd</Label>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-11 md:h-10 w-10 shrink-0 rounded-xl"
+                        aria-label="Diminuir quantidade"
+                        onClick={() => handleItemQuantityDelta(-1)}
+                      >
+                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                      <Input
+                        id="item-qty"
+                        type="number"
+                        min={1}
+                        className="text-center tabular px-2"
+                        value={quantityInput}
+                        onChange={(e) => setQuantityInput(e.target.value)}
+                      />
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-11 md:h-10 w-10 shrink-0 rounded-xl"
+                        aria-label="Aumentar quantidade"
+                        onClick={() => handleItemQuantityDelta(1)}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            {/* TOTALS */}
-            {quoteCalculation.error ? (
-              <p className="text-sm font-medium text-red-700">{quoteCalculation.error}</p>
-            ) : (
-              <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/80 p-3.5 space-y-1.5 text-sm tabular">
-                <div className="flex justify-between">
-                  <span className="text-neutral-600">Subtotal</span>
-                  <span className="font-semibold">
-                    {formatCentsToBrl(quoteCalculation.result?.subtotalCents ?? 0)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-600">Desconto</span>
-                  <span className="font-semibold text-neutral-700">
-                    -{formatCentsToBrl(quoteCalculation.result?.discountCents ?? 0)}
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between border-t border-neutral-200 pt-2 mt-1">
-                  <strong className="text-base text-neutral-950">Total do Orçamento</strong>
-                  <span className="text-2xl font-extrabold tracking-tight text-neutral-950">
-                    {formatCentsToBrl(quoteCalculation.result?.totalCents ?? 0)}
-                  </span>
-                </div>
-              </div>
-            )}
+              {/* 4. COLLAPSIBLE HARDWARE PICKER (1 CLICK TO OPEN) */}
+              <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/50">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowHardwarePicker((prev) => !prev)}
+                    className="inline-flex items-center gap-2 text-sm font-bold text-neutral-900 cursor-pointer"
+                  >
+                    <Wrench className="h-4 w-4 text-neutral-600" aria-hidden="true" />
+                    <span>Ferragens e Acessórios</span>
+                    {activeHardwareIds.length > 0 && (
+                      <Badge variant="info">{activeHardwareIds.length} selecionadas</Badge>
+                    )}
+                    {showHardwarePicker ? (
+                      <ChevronUp className="h-4 w-4 text-neutral-500" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-neutral-500" aria-hidden="true" />
+                    )}
+                  </button>
 
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                variant="outline"
-                className="flex-1"
-                disabled={isSaving || quoteItems.length === 0}
-                onClick={() => handleSave(false)}
-              >
-                {isSaving ? 'Salvando...' : 'Salvar Orçamento'}
-              </Button>
-              <Button
-                className="flex-1"
-                disabled={isSaving || quoteItems.length === 0}
-                onClick={() => handleSave(true)}
-              >
-                <span>Enviar para PDV</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                  {presetMeta.recommendedHardware.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleApplyRecommendedKit}
+                      className="h-7 rounded-lg px-2.5 text-xs bg-white"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Kit recomendado</span>
+                    </Button>
+                  )}
+                </div>
 
-      {/* SAVED QUOTES TABLE */}
-      <section className="space-y-3" aria-label="Orçamentos salvos">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold tracking-tight text-neutral-950">Orçamentos Salvos</h3>
-          <span className="text-xs font-semibold text-neutral-500 tabular">
-            {quotes.length} {quotes.length === 1 ? 'registro' : 'registros'}
-          </span>
-        </div>
-        {quotes.length === 0 ? (
-          <Card className="p-6 text-center text-sm text-neutral-500">
-            Nenhum orçamento salvo no momento.
-          </Card>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border-2 border-neutral-200/90 bg-white shadow-[0_2px_8px_rgba(10,10,10,0.03)]">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b-2 border-neutral-200 bg-neutral-50/90 text-xs uppercase tracking-wider text-neutral-600">
-                  <th className="px-4 py-3 font-bold">Código</th>
-                  <th className="px-4 py-3 font-bold">Cliente</th>
-                  <th className="px-4 py-3 font-bold">Itens</th>
-                  <th className="px-4 py-3 font-bold">Data</th>
-                  <th className="px-4 py-3 font-bold">Status</th>
-                  <th className="px-4 py-3 text-right font-bold">Total</th>
-                  <th className="px-4 py-3 text-right font-bold">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-200">
-                {quotes.map((quote) => {
-                  const statusMeta = STATUS_BADGE[quote.status];
-                  return (
-                    <tr key={quote.id} className="hover:bg-neutral-50/80 transition-colors">
-                      <td className="px-4 py-3 font-mono text-xs font-bold text-neutral-900">
-                        {quote.code}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-neutral-900">
-                        {quote.customerName}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          {quote.items.slice(0, 3).map((item) => (
-                            <span
-                              key={item.id}
-                              title={`${PRESET_META[item.preset].label} (${item.widthMm}×${item.heightMm}mm)`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50"
-                            >
-                              <AssemblySprite
-                                preset={item.preset}
-                                glassIdOrName={item.glassId}
-                                size={24}
-                              />
-                            </span>
-                          ))}
-                          {quote.items.length > 3 && (
-                            <span className="text-xs font-semibold text-neutral-500">
-                              +{quote.items.length - 3}
-                            </span>
+                {showHardwarePicker && (
+                  <div className="grid grid-cols-1 gap-2 border-t-2 border-neutral-200 p-3 sm:grid-cols-2">
+                    {catalog.hardware.map((hw) => {
+                      const qty = selectedHardware[hw.id] ?? 0;
+                      const isChecked = qty > 0;
+                      return (
+                        <div
+                          key={hw.id}
+                          className={cn(
+                            'flex items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-2 transition-all bg-white',
+                            isChecked ? 'border-neutral-950' : 'border-neutral-200',
+                          )}
+                        >
+                          <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 shrink-0 rounded accent-neutral-950"
+                              checked={isChecked}
+                              onChange={(e) => handleToggleHardware(hw.id, e.target.checked)}
+                            />
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50">
+                              <HardwareSprite hardwareId={hw.id} size={24} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-bold text-neutral-900">
+                                {hw.name}
+                              </div>
+                              <div className="text-[11px] text-neutral-500 tabular">
+                                {formatCentsToBrl(hw.unitPriceCents)}/{hw.unit}
+                              </div>
+                            </div>
+                          </label>
+
+                          {isChecked && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={`Remover 1 ${hw.name}`}
+                                onClick={() => handleHardwareQtyDelta(hw.id, -1)}
+                                className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-neutral-200 bg-white text-neutral-800 hover:border-neutral-900 cursor-pointer"
+                              >
+                                <Minus className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                              <span className="w-5 text-center text-xs font-bold tabular">
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Adicionar 1 ${hw.name}`}
+                                onClick={() => handleHardwareQtyDelta(hw.id, 1)}
+                                className="flex h-7 w-7 items-center justify-center rounded-lg border-2 border-neutral-200 bg-white text-neutral-800 hover:border-neutral-900 cursor-pointer"
+                              >
+                                <Plus className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
                           )}
                         </div>
-                      </td>
-                      <td className="px-4 py-3 tabular text-xs text-neutral-500">
-                        {formatDateTimePtBr(quote.createdAt)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold tabular text-neutral-950">
-                        {formatCentsToBrl(quote.totalCents)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex flex-wrap justify-end gap-1.5">
-                          {quote.status === 'rascunho' && (
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* ADD ITEM ACTION BAR */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-neutral-200 bg-neutral-50/90 p-3.5">
+                {draftItemPreview.item ? (
+                  <div className="tabular">
+                    <div className="text-xs font-medium text-neutral-500">
+                      {formatAreaM2(draftItemPreview.item.chargeableAreaM2)}
+                      {isMinAreaApplied ? ' (mín.)' : ''} · Vidro{' '}
+                      {formatCentsToBrl(draftItemPreview.item.unitGlassCents)}
+                      {draftItemPreview.item.unitHardwareCents > 0
+                        ? ` + Ferr. ${formatCentsToBrl(draftItemPreview.item.unitHardwareCents)}`
+                        : ''}
+                    </div>
+                    <div className="text-lg font-extrabold text-neutral-950">
+                      {formatCentsToBrl(draftItemPreview.item.lineTotalCents)}
+                    </div>
+                  </div>
+                ) : (
+                  <span className="text-sm font-medium text-red-700">{draftItemPreview.error}</span>
+                )}
+
+                <Button
+                  onClick={handleAddOrUpdateItem}
+                  disabled={Boolean(draftItemPreview.error)}
+                >
+                  {editingItemId ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      <span>Atualizar Item</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Adicionar Item</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* RIGHT: PREVIEW + CART + SAVE */}
+          <Card
+            className="lg:col-span-5 lg:sticky lg:top-24 border-neutral-300/90 bg-white"
+            aria-label="Resumo e prévia do orçamento"
+          >
+            <CardContent className="space-y-4 pt-5">
+              <AssemblyPreviewSvg
+                preset={preset}
+                widthMm={Number(widthInput)}
+                heightMm={Number(heightInput)}
+                glassId={selectedGlass?.id}
+                thicknessMm={selectedGlass?.thicknessMm}
+                selectedHardwareIds={activeHardwareIds}
+                areaM2={draftItemPreview.item?.realAreaM2}
+                glassLabel={
+                  selectedGlass ? `${selectedGlass.name} ${selectedGlass.thicknessMm}mm` : ''
+                }
+              />
+
+              {/* CART ITEMS */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-neutral-600">
+                    Itens ({quoteItems.length})
+                  </span>
+                  {quoteItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuoteItems([]);
+                        setEditingItemId(null);
+                      }}
+                      className="text-xs font-semibold text-neutral-500 hover:text-red-700 cursor-pointer"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+
+                {quoteItems.length === 0 ? (
+                  <p className="rounded-xl border-2 border-dashed border-neutral-200 bg-neutral-50/70 p-3 text-center text-xs text-neutral-500">
+                    Adicione itens ao lado para montar o orçamento.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                    {quoteCalculation.result?.calculatedItems.map((calc) => {
+                      const rawItem = quoteItems.find((i) => i.id === calc.id);
+                      const isBeingEdited = editingItemId === calc.id;
+                      return (
+                        <div
+                          key={calc.id}
+                          className={cn(
+                            'flex items-center gap-2.5 rounded-xl border-2 p-2 transition-colors',
+                            isBeingEdited
+                              ? 'border-neutral-950 bg-neutral-50'
+                              : 'border-neutral-200 bg-white',
+                          )}
+                        >
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50">
+                            <AssemblySprite
+                              preset={calc.preset}
+                              glassIdOrName={rawItem?.glassId ?? calc.glassName}
+                              size={34}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-bold text-neutral-950">
+                              {calc.quantity}x {PRESET_META[calc.preset].shortLabel} ·{' '}
+                              {calc.glassName} {calc.thicknessMm}mm
+                            </div>
+                            <div className="flex items-center justify-between text-xs tabular">
+                              <span className="text-neutral-500">
+                                {calc.widthMm}×{calc.heightMm}mm
+                              </span>
+                              <strong className="text-neutral-950">
+                                {formatCentsToBrl(calc.lineTotalCents)}
+                              </strong>
+                            </div>
+                          </div>
+                          <div className="flex gap-1 shrink-0">
                             <Button
                               variant="outline"
-                              size="sm"
-                              onClick={() => onUpdateQuoteStatus(quote.id, 'aprovado')}
+                              size="icon"
+                              className="h-7 w-7 rounded-lg"
+                              aria-label="Editar item"
+                              onClick={() => handleStartEditItem(calc.id)}
                             >
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Aprovar</span>
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             </Button>
-                          )}
-                          {quote.status !== 'convertido' && (
-                            <Button size="sm" onClick={() => onSendQuoteToPos(quote)}>
-                              <span>Enviar para PDV</span>
-                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Button
+                              variant="destructive"
+                              size="icon"
+                              className="h-7 w-7 rounded-lg"
+                              aria-label="Remover item"
+                              onClick={() => handleRemoveItem(calc.id)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </Button>
-                          )}
+                          </div>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {quoteItems.length > 0 && (
+                <>
+                  <hr className="border-t-2 border-neutral-100" />
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label htmlFor="quote-customer">Cliente</Label>
+                      <Input
+                        id="quote-customer"
+                        type="text"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Nome do cliente"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="quote-discount">Desconto</Label>
+                      <Input
+                        id="quote-discount"
+                        type="text"
+                        inputMode="decimal"
+                        className="tabular"
+                        value={discountInput}
+                        onChange={(e) => setDiscountInput(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {quoteCalculation.error ? (
+                    <p className="text-sm font-medium text-red-700">{quoteCalculation.error}</p>
+                  ) : (
+                    <div className="flex items-baseline justify-between rounded-xl border-2 border-neutral-200 bg-neutral-50/80 px-3.5 py-2.5 tabular">
+                      <span className="text-sm font-bold text-neutral-700">Total</span>
+                      <span className="text-2xl font-extrabold text-neutral-950">
+                        {formatCentsToBrl(quoteCalculation.result?.totalCents ?? 0)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      disabled={isSaving}
+                      onClick={() => handleSave(false)}
+                    >
+                      {isSaving ? 'Salvando...' : 'Salvar'}
+                    </Button>
+                    <Button className="flex-1" disabled={isSaving} onClick={() => handleSave(true)}>
+                      <span>Enviar p/ PDV</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        /* SAVED QUOTES: MASTER-DETAIL (SELECTION BUTTONS LEFT, SELECTED DETAILS RIGHT) */
+        quotes.length === 0 ? (
+          <Card className="p-8 text-center space-y-3">
+            <p className="text-sm text-neutral-600">Nenhum orçamento salvo no momento.</p>
+            <div>
+              <Button onClick={() => setViewMode('simulador')}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Criar Primeiro Orçamento</span>
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+            {/* LEFT: SELECTION BUTTON LIST */}
+            <div
+              className="lg:col-span-5 space-y-2"
+              role="listbox"
+              aria-label="Lista de orçamentos salvos"
+            >
+              {quotes.map((quote) => {
+                const isSelected = selectedQuote?.id === quote.id;
+                const statusMeta = STATUS_BADGE[quote.status];
+                return (
+                  <button
+                    key={quote.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedQuoteId(quote.id)}
+                    className={cn(
+                      'w-full flex items-center justify-between gap-3 rounded-2xl border-2 p-4 text-left transition-all cursor-pointer',
+                      isSelected
+                        ? 'border-neutral-950 bg-white shadow-sm'
+                        : 'border-neutral-200/90 bg-white/80 hover:border-neutral-400 hover:bg-white',
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-neutral-500">
+                          {quote.code}
+                        </span>
+                        <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                      </div>
+                      <div className="mt-1 truncate text-sm font-bold text-neutral-950">
+                        {quote.customerName}
+                      </div>
+                      <div className="text-xs text-neutral-500 tabular">
+                        {quote.items.length} {quote.items.length === 1 ? 'item' : 'itens'} ·{' '}
+                        {formatDateTimePtBr(quote.createdAt)}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-base font-extrabold text-neutral-950 tabular">
+                        {formatCentsToBrl(quote.totalCents)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* RIGHT: SELECTED QUOTE DETAILS */}
+            {selectedQuote && (
+              <Card className="lg:col-span-7 lg:sticky lg:top-24 border-neutral-300/90">
+                <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 border-b-2 border-neutral-100 pb-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-neutral-500">
+                        {selectedQuote.code}
+                      </span>
+                      <Badge variant={STATUS_BADGE[selectedQuote.status].variant}>
+                        {STATUS_BADGE[selectedQuote.status].label}
+                      </Badge>
+                    </div>
+                    <CardTitle className="mt-1 text-xl">{selectedQuote.customerName}</CardTitle>
+                    <p className="text-xs text-neutral-500 tabular">
+                      Criado em {formatDateTimePtBr(selectedQuote.createdAt)}
+                    </p>
+                  </div>
+                  <div className="text-right tabular">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                      Total
+                    </span>
+                    <div className="text-2xl font-extrabold text-neutral-950">
+                      {formatCentsToBrl(selectedQuote.totalCents)}
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="space-y-4 pt-5">
+                  <div className="space-y-2.5">
+                    <Label>Itens do Orçamento ({selectedQuote.calculatedItems.length})</Label>
+                    {selectedQuote.calculatedItems.map((calc) => {
+                      const rawItem = selectedQuote.items.find((i) => i.id === calc.id);
+                      return (
+                        <div
+                          key={calc.id}
+                          className="flex items-center gap-3 rounded-xl border-2 border-neutral-200 bg-neutral-50/50 p-3"
+                        >
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-neutral-200 bg-white">
+                            <AssemblySprite
+                              preset={calc.preset}
+                              glassIdOrName={rawItem?.glassId ?? calc.glassName}
+                              size={40}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-bold text-neutral-950">
+                              {calc.quantity}x {PRESET_META[calc.preset].label} — {calc.glassName}{' '}
+                              {calc.thicknessMm}mm
+                            </div>
+                            <div className="text-xs text-neutral-500 tabular">
+                              {calc.widthMm}×{calc.heightMm}mm ({formatAreaM2(calc.chargeableAreaM2)}
+                              ) · Vidro {formatCentsToBrl(calc.unitGlassCents)}
+                              {calc.unitHardwareCents > 0
+                                ? ` + Ferr. ${formatCentsToBrl(calc.unitHardwareCents)}`
+                                : ''}
+                            </div>
+                          </div>
+                          <div className="text-sm font-extrabold text-neutral-950 tabular">
+                            {formatCentsToBrl(calc.lineTotalCents)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/80 p-3.5 space-y-1 text-sm tabular">
+                    <div className="flex justify-between">
+                      <span className="text-neutral-600">Subtotal</span>
+                      <span className="font-semibold">
+                        {formatCentsToBrl(selectedQuote.subtotalCents)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-neutral-600">Desconto</span>
+                      <span className="font-semibold">
+                        -{formatCentsToBrl(selectedQuote.discountCents)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    {selectedQuote.status === 'rascunho' && (
+                      <Button
+                        variant="outline"
+                        onClick={() => onUpdateQuoteStatus(selectedQuote.id, 'aprovado')}
+                      >
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                        <span>Aprovar Orçamento</span>
+                      </Button>
+                    )}
+                    {selectedQuote.status !== 'convertido' && (
+                      <Button onClick={() => onSendQuoteToPos(selectedQuote)}>
+                        <span>Enviar para PDV</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
-        )}
-      </section>
+        )
+      )}
     </div>
   );
 }

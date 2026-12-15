@@ -1,16 +1,31 @@
-import { Minus, Plus } from 'lucide-react';
-import { FormEvent, useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input, Label, Select } from '../components/ui/input';
+import { formatDateTimePtBr } from '../domain/formatters';
 import { StockCategory, StockItem } from '../domain/types';
+import { cn } from '../lib/cn';
 
 interface StockPageProps {
   stock: StockItem[];
   onAdjustStock: (id: string, delta: number, reason: string) => Promise<StockItem>;
 }
+
+type StatusFilter = 'all' | 'alert' | 'ok' | 'low' | 'zero';
+type CategoryFilter = 'all' | StockCategory;
+type UnitFilter = 'all' | StockItem['unit'];
+type SortOption = 'critical' | 'name_asc' | 'qty_asc' | 'qty_desc' | 'sku_asc';
 
 const CATEGORY_LABELS: Record<StockCategory, string> = {
   chapa: 'Chapa',
@@ -18,39 +33,145 @@ const CATEGORY_LABELS: Record<StockCategory, string> = {
   acessorio: 'Acessório',
 };
 
+const UNIT_LABELS: Record<StockItem['unit'], string> = {
+  m2: 'm²',
+  un: 'un',
+  kit: 'kit',
+  m: 'm',
+};
+
+function getStockStatusKey(item: StockItem): 'zero' | 'low' | 'ok' {
+  if (item.quantity <= 0) {
+    return 'zero';
+  }
+  if (item.quantity <= item.minQuantity) {
+    return 'low';
+  }
+  return 'ok';
+}
+
 function getStockStatus(item: StockItem): {
   label: string;
   variant: 'danger' | 'warning' | 'success';
 } {
-  if (item.quantity <= 0) {
+  const key = getStockStatusKey(item);
+  if (key === 'zero') {
     return { label: 'Zerado', variant: 'danger' };
   }
-  if (item.quantity <= item.minQuantity) {
+  if (key === 'low') {
     return { label: 'Baixo', variant: 'warning' };
   }
   return { label: 'OK', variant: 'success' };
 }
 
+function getCriticalityScore(item: StockItem): number {
+  if (item.quantity <= 0) return 0;
+  if (item.quantity <= item.minQuantity) return 1;
+  return 2;
+}
+
 export function StockPage({ stock, onAdjustStock }: StockPageProps) {
-  const [filterMode, setFilterMode] = useState<'all' | 'low'>('all');
-  const [selectedItemId, setSelectedItemId] = useState(stock[0]?.id ?? '');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const [unitFilter, setUnitFilter] = useState<UnitFilter>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('critical');
+
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(stock[0]?.id ?? null);
+  const [adjustDirection, setAdjustDirection] = useState<'entrada' | 'saida'>('entrada');
   const [deltaInput, setDeltaInput] = useState('1');
   const [reasonInput, setReasonInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const lowCount = useMemo(
-    () => stock.filter((item) => item.quantity <= item.minQuantity).length,
-    [stock],
-  );
+  const counts = useMemo(() => {
+    let ok = 0;
+    let low = 0;
+    let zero = 0;
+    const byCategory: Record<StockCategory, number> = {
+      chapa: 0,
+      ferragem: 0,
+      acessorio: 0,
+    };
+
+    for (const item of stock) {
+      const status = getStockStatusKey(item);
+      if (status === 'zero') zero += 1;
+      else if (status === 'low') low += 1;
+      else ok += 1;
+      byCategory[item.category] += 1;
+    }
+
+    return { total: stock.length, alert: low + zero, ok, low, zero, byCategory };
+  }, [stock]);
+
+  const activeFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) +
+    (categoryFilter !== 'all' ? 1 : 0) +
+    (unitFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'critical' ? 1 : 0);
+
+  const hasActiveFilters = searchQuery.trim() !== '' || activeFilterCount > 0;
 
   const visibleItems = useMemo(() => {
-    if (filterMode === 'low') {
-      return stock.filter((item) => item.quantity <= item.minQuantity);
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    const filtered = stock.filter((item) => {
+      if (normalizedQuery) {
+        const matchesName = item.name.toLowerCase().includes(normalizedQuery);
+        const matchesSku = item.sku.toLowerCase().includes(normalizedQuery);
+        if (!matchesName && !matchesSku) return false;
+      }
+      if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
+      if (unitFilter !== 'all' && item.unit !== unitFilter) return false;
+
+      if (statusFilter !== 'all') {
+        const key = getStockStatusKey(item);
+        if (statusFilter === 'alert' && key === 'ok') return false;
+        if (statusFilter === 'ok' && key !== 'ok') return false;
+        if (statusFilter === 'low' && key !== 'low') return false;
+        if (statusFilter === 'zero' && key !== 'zero') return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'critical') {
+        const diff = getCriticalityScore(a) - getCriticalityScore(b);
+        if (diff !== 0) return diff;
+        return a.name.localeCompare(b.name, 'pt-BR');
+      }
+      if (sortBy === 'qty_asc') return a.quantity - b.quantity;
+      if (sortBy === 'qty_desc') return b.quantity - a.quantity;
+      if (sortBy === 'sku_asc') return a.sku.localeCompare(b.sku, 'pt-BR');
+      return a.name.localeCompare(b.name, 'pt-BR');
+    });
+  }, [categoryFilter, searchQuery, sortBy, statusFilter, stock, unitFilter]);
+
+  useEffect(() => {
+    if (visibleItems.length === 0) {
+      setSelectedItemId(null);
+      return;
     }
-    return stock;
-  }, [filterMode, stock]);
+    if (!selectedItemId || !visibleItems.some((item) => item.id === selectedItemId)) {
+      setSelectedItemId(visibleItems[0].id);
+    }
+  }, [selectedItemId, visibleItems]);
+
+  const selectedItem = useMemo(
+    () => visibleItems.find((item) => item.id === selectedItemId) ?? visibleItems[0] ?? null,
+    [selectedItemId, visibleItems],
+  );
+
+  function handleResetFilters() {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCategoryFilter('all');
+    setUnitFilter('all');
+    setSortBy('critical');
+  }
 
   async function handleQuickAdjust(item: StockItem, delta: number) {
     setError(null);
@@ -62,7 +183,9 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
         delta,
         delta > 0 ? 'Entrada rápida manual' : 'Baixa rápida manual',
       );
-      setFeedback(`${updated.name}: saldo atualizado para ${updated.quantity} ${updated.unit}.`);
+      setFeedback(
+        `${updated.name}: saldo atualizado para ${updated.quantity} ${UNIT_LABELS[updated.unit]}.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao ajustar estoque.');
     } finally {
@@ -75,25 +198,28 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
     setError(null);
     setFeedback(null);
 
-    const parsedDelta = Number(deltaInput.replace(',', '.'));
-    if (!Number.isFinite(parsedDelta) || parsedDelta === 0) {
-      setError('Informe uma variação numérica diferente de zero (ex: 5 ou -2.5).');
+    if (!selectedItem) return;
+
+    const parsedQty = Math.abs(Number(deltaInput.replace(',', '.')));
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      setError('Informe uma quantidade maior que zero (ex: 5 ou 2,5).');
       return;
     }
     if (!reasonInput.trim()) {
-      setError('Informe o motivo do ajuste.');
+      setError('Informe o motivo da movimentação.');
       return;
     }
 
-    const targetId = selectedItemId || stock[0]?.id;
-    if (!targetId) {
-      return;
-    }
+    const signedDelta = adjustDirection === 'entrada' ? parsedQty : -parsedQty;
 
     setIsUpdating(true);
     try {
-      const updated = await onAdjustStock(targetId, parsedDelta, reasonInput.trim());
-      setFeedback(`${updated.name}: saldo atualizado para ${updated.quantity} ${updated.unit}.`);
+      const updated = await onAdjustStock(selectedItem.id, signedDelta, reasonInput.trim());
+      setFeedback(
+        `${updated.name}: ${
+          adjustDirection === 'entrada' ? 'entrada' : 'saída'
+        } de ${parsedQty} ${UNIT_LABELS[updated.unit]} registrada. Saldo atual: ${updated.quantity} ${UNIT_LABELS[updated.unit]}.`,
+      );
       setReasonInput('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao ajustar estoque.');
@@ -102,32 +228,201 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
     }
   }
 
+  const selectedStatus = selectedItem ? getStockStatus(selectedItem) : null;
+  const stockLevelPct = selectedItem
+    ? Math.min(100, Math.round((selectedItem.quantity / Math.max(1, selectedItem.minQuantity * 2)) * 100))
+    : 0;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* CLEAN TOP BAR: TITLE + SEARCH + FILTERS TOGGLE */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">Estoque</h2>
           <p className="text-sm text-neutral-600">
-            Controle de chapas, ferragens e acessórios com alertas automáticos de reposição.
+            Selecione um item à esquerda para visualizar saldo e fazer ajustes.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-56 sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
+              aria-hidden="true"
+            />
+            <Input
+              id="stock-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar SKU ou item..."
+              className="pl-9 pr-8 h-10"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-neutral-400 hover:text-neutral-800 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
           <Button
-            variant={filterMode === 'all' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setFilterMode('all')}
+            variant={showFilters || activeFilterCount > 0 ? 'default' : 'outline'}
+            onClick={() => setShowFilters((prev) => !prev)}
           >
-            Todos ({stock.length})
-          </Button>
-          <Button
-            variant={filterMode === 'low' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setFilterMode('low')}
-          >
-            Baixo / Zerado ({lowCount})
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            <span>Filtros</span>
+            {activeFilterCount > 0 && (
+              <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-xs font-bold tabular">
+                {activeFilterCount}
+              </span>
+            )}
           </Button>
         </div>
       </div>
+
+      {/* COLLAPSIBLE FILTERS DRAWER (1 CLICK TO OPEN) */}
+      {showFilters && (
+        <Card className="bg-white" aria-label="Filtros do estoque">
+          <CardContent className="pt-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-neutral-600">
+                Refinar ({visibleItems.length} de {stock.length})
+              </span>
+              {hasActiveFilters && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Limpar filtros</span>
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Status</Label>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por status">
+                  <Button
+                    variant={statusFilter === 'all' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setStatusFilter('all')}
+                  >
+                    Todos ({counts.total})
+                  </Button>
+                  <Button
+                    variant={statusFilter === 'alert' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setStatusFilter('alert')}
+                  >
+                    Em Alerta ({counts.alert})
+                  </Button>
+                  <Button
+                    variant={statusFilter === 'low' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setStatusFilter('low')}
+                  >
+                    Baixo ({counts.low})
+                  </Button>
+                  <Button
+                    variant={statusFilter === 'zero' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setStatusFilter('zero')}
+                  >
+                    Zerado ({counts.zero})
+                  </Button>
+                  <Button
+                    variant={statusFilter === 'ok' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setStatusFilter('ok')}
+                  >
+                    OK ({counts.ok})
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Categoria</Label>
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label="Filtrar por categoria"
+                >
+                  <Button
+                    variant={categoryFilter === 'all' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setCategoryFilter('all')}
+                  >
+                    Todas ({counts.total})
+                  </Button>
+                  <Button
+                    variant={categoryFilter === 'chapa' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setCategoryFilter('chapa')}
+                  >
+                    Chapas ({counts.byCategory.chapa})
+                  </Button>
+                  <Button
+                    variant={categoryFilter === 'ferragem' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setCategoryFilter('ferragem')}
+                  >
+                    Ferragens ({counts.byCategory.ferragem})
+                  </Button>
+                  <Button
+                    variant={categoryFilter === 'acessorio' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setCategoryFilter('acessorio')}
+                  >
+                    Acessórios ({counts.byCategory.acessorio})
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="stock-unit-filter">Unidade</Label>
+                <Select
+                  id="stock-unit-filter"
+                  value={unitFilter}
+                  onChange={(e) => setUnitFilter(e.target.value as UnitFilter)}
+                >
+                  <option value="all">Todas as unidades</option>
+                  <option value="m2">Metro quadrado (m²)</option>
+                  <option value="un">Unidade (un)</option>
+                  <option value="kit">Kit (kit)</option>
+                  <option value="m">Metro linear (m)</option>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="stock-sort" className="inline-flex items-center gap-1">
+                  <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+                  <span>Ordenar por</span>
+                </Label>
+                <Select
+                  id="stock-sort"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortOption)}
+                >
+                  <option value="critical">Mais críticos primeiro</option>
+                  <option value="name_asc">Nome (A–Z)</option>
+                  <option value="qty_asc">Menor saldo</option>
+                  <option value="qty_desc">Maior saldo</option>
+                  <option value="sku_asc">SKU (A–Z)</option>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {error && (
         <Alert variant="danger" role="alert">
@@ -140,124 +435,243 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
         </Alert>
       )}
 
-      <Card className="bg-white">
-        <CardHeader>
-          <CardTitle>Ajuste Manual</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form className="space-y-4" onSubmit={handleCustomAdjust}>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="stock-item-select">Item</Label>
-                <Select
-                  id="stock-item-select"
-                  value={selectedItemId || stock[0]?.id || ''}
-                  onChange={(e) => setSelectedItemId(e.target.value)}
-                >
-                  {stock.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.sku} — {item.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="stock-delta">Variação (+/-)</Label>
-                <Input
-                  id="stock-delta"
-                  type="text"
-                  className="tabular"
-                  value={deltaInput}
-                  onChange={(e) => setDeltaInput(e.target.value)}
-                  placeholder="Ex: 5 ou -2.5"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="stock-reason">Motivo</Label>
-                <Input
-                  id="stock-reason"
-                  type="text"
-                  value={reasonInput}
-                  onChange={(e) => setReasonInput(e.target.value)}
-                  placeholder="Ex: Reposição fornecedor"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" disabled={isUpdating}>
-                {isUpdating ? 'Aplicando...' : 'Aplicar Ajuste'}
+      {/* MASTER-DETAIL: SELECTION BUTTONS LEFT + SELECTED ITEM DETAILS RIGHT */}
+      {visibleItems.length === 0 ? (
+        <Card className="p-8 text-center space-y-3">
+          <p className="text-sm font-medium text-neutral-600">
+            Nenhum item encontrado com os filtros aplicados.
+          </p>
+          {hasActiveFilters && (
+            <div>
+              <Button variant="outline" size="sm" onClick={handleResetFilters}>
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Limpar filtros</span>
               </Button>
             </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      {visibleItems.length === 0 ? (
-        <Card className="p-4 text-sm text-neutral-500">
-          Nenhum item em alerta de estoque baixo ou zerado.
+          )}
         </Card>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border-2 border-neutral-200/90 bg-white shadow-[0_2px_8px_rgba(10,10,10,0.03)]">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b-2 border-neutral-200 bg-neutral-50/90 text-xs uppercase tracking-wider text-neutral-600">
-                <th className="px-4 py-3 font-bold">SKU</th>
-                <th className="px-4 py-3 font-bold">Item</th>
-                <th className="px-4 py-3 font-bold">Categoria</th>
-                <th className="px-4 py-3 text-right font-bold">Atual</th>
-                <th className="px-4 py-3 text-right font-bold">Mínimo</th>
-                <th className="px-4 py-3 font-bold">Status</th>
-                <th className="px-4 py-3 text-right font-bold">Ajuste Rápido</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-200">
-              {visibleItems.map((item) => {
-                const status = getStockStatus(item);
-                return (
-                  <tr key={item.id} className="hover:bg-neutral-50/70">
-                    <td className="px-4 py-2.5 font-mono text-xs font-semibold">{item.sku}</td>
-                    <td className="px-4 py-2.5 font-medium text-neutral-900">{item.name}</td>
-                    <td className="px-4 py-2.5 text-neutral-600">
-                      {CATEGORY_LABELS[item.category]}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-bold tabular">
-                      {item.quantity} {item.unit}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular text-neutral-500">
-                      {item.minQuantity} {item.unit}
-                    </td>
-                    <td className="px-4 py-2.5">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          {/* LEFT: ITEM SELECTION BUTTON LIST */}
+          <div
+            className="lg:col-span-5 space-y-2 max-h-[68vh] overflow-y-auto pr-0.5"
+            role="listbox"
+            aria-label="Itens do estoque"
+          >
+            {visibleItems.map((item) => {
+              const isSelected = selectedItem?.id === item.id;
+              const status = getStockStatus(item);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => setSelectedItemId(item.id)}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left transition-all cursor-pointer',
+                    isSelected
+                      ? 'border-neutral-950 bg-white shadow-sm'
+                      : 'border-neutral-200/90 bg-white/80 hover:border-neutral-400 hover:bg-white',
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-bold text-neutral-500">
+                        {item.sku}
+                      </span>
                       <Badge variant={status.variant}>{status.label}</Badge>
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="inline-flex justify-end gap-1.5">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isUpdating || item.quantity <= 0}
-                          aria-label={`Diminuir 1 ${item.name}`}
-                          onClick={() => handleQuickAdjust(item, -1)}
-                        >
-                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>1</span>
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isUpdating}
-                          aria-label={`Adicionar 1 ${item.name}`}
-                          onClick={() => handleQuickAdjust(item, 1)}
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>1</span>
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    </div>
+                    <div className="mt-1 truncate text-sm font-bold text-neutral-950">
+                      {item.name}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 tabular">
+                    <div className="text-sm font-extrabold text-neutral-950">
+                      {item.quantity} {UNIT_LABELS[item.unit]}
+                    </div>
+                    <div className="text-[11px] text-neutral-500">
+                      mín. {item.minQuantity}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* RIGHT: SELECTED ITEM DETAIL + QUICK & MANUAL ADJUSTMENT */}
+          {selectedItem && selectedStatus && (
+            <Card className="lg:col-span-7 lg:sticky lg:top-24 border-neutral-300/90">
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 border-b-2 border-neutral-100 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-neutral-500">
+                      {selectedItem.sku}
+                    </span>
+                    <Badge variant="neutral">{CATEGORY_LABELS[selectedItem.category]}</Badge>
+                    <Badge variant={selectedStatus.variant}>{selectedStatus.label}</Badge>
+                  </div>
+                  <CardTitle className="mt-1.5 text-xl">{selectedItem.name}</CardTitle>
+                  <p className="text-xs text-neutral-500 tabular">
+                    Atualizado em {formatDateTimePtBr(selectedItem.updatedAt)}
+                  </p>
+                </div>
+                <div className="text-right tabular">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                    Saldo Atual
+                  </span>
+                  <div className="text-3xl font-extrabold text-neutral-950">
+                    {selectedItem.quantity}{' '}
+                    <span className="text-base font-bold text-neutral-500">
+                      {UNIT_LABELS[selectedItem.unit]}
+                    </span>
+                  </div>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-5 pt-5">
+                {/* LEVEL BAR */}
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs font-semibold text-neutral-600 tabular">
+                    <span>Nível do estoque</span>
+                    <span>
+                      Mínimo recomendado: {selectedItem.minQuantity}{' '}
+                      {UNIT_LABELS[selectedItem.unit]}
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-neutral-100 border border-neutral-200">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all duration-300',
+                        selectedStatus.variant === 'danger'
+                          ? 'bg-red-600'
+                          : selectedStatus.variant === 'warning'
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-600',
+                      )}
+                      style={{ width: `${stockLevelPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* QUICK MOVEMENT BUTTONS */}
+                <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50/70 p-4 space-y-2.5">
+                  <div>
+                    <span className="block text-xs font-bold uppercase tracking-wider text-neutral-800">
+                      Entrada / Saída Rápida
+                    </span>
+                    <span className="text-xs text-neutral-500">
+                      Altere o saldo imediatamente em 1 clique:
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isUpdating || selectedItem.quantity <= 0}
+                      onClick={() => handleQuickAdjust(selectedItem, -1)}
+                      className="h-9 border-red-200 text-red-700 hover:border-red-400 hover:bg-red-50"
+                    >
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Dar baixa (1 {UNIT_LABELS[selectedItem.unit]})</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isUpdating}
+                      onClick={() => handleQuickAdjust(selectedItem, 1)}
+                      className="h-9 border-emerald-200 text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Adicionar (1 {UNIT_LABELS[selectedItem.unit]})</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isUpdating}
+                      onClick={() => handleQuickAdjust(selectedItem, 5)}
+                      className="h-9 border-emerald-200 text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Repor (5 {UNIT_LABELS[selectedItem.unit]})</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* CUSTOM MOVEMENT FORM FOR SELECTED ITEM */}
+                <form className="space-y-3" onSubmit={handleCustomAdjust}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label>Movimentação com Motivo</Label>
+                    <div className="inline-flex rounded-xl border-2 border-neutral-200 bg-neutral-100/70 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setAdjustDirection('entrada')}
+                        className={cn(
+                          'rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer',
+                          adjustDirection === 'entrada'
+                            ? 'bg-emerald-700 text-white shadow-xs'
+                            : 'text-neutral-700 hover:text-neutral-950',
+                        )}
+                      >
+                        + Entrada
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAdjustDirection('saida')}
+                        className={cn(
+                          'rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer',
+                          adjustDirection === 'saida'
+                            ? 'bg-red-700 text-white shadow-xs'
+                            : 'text-neutral-700 hover:text-neutral-950',
+                        )}
+                      >
+                        − Saída
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="stock-delta">
+                        Quantidade ({UNIT_LABELS[selectedItem.unit]})
+                      </Label>
+                      <Input
+                        id="stock-delta"
+                        type="text"
+                        inputMode="decimal"
+                        className="tabular"
+                        value={deltaInput}
+                        onChange={(e) => setDeltaInput(e.target.value)}
+                        placeholder="Ex: 5 ou 2,5"
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <Label htmlFor="stock-reason">Motivo</Label>
+                      <Input
+                        id="stock-reason"
+                        type="text"
+                        value={reasonInput}
+                        onChange={(e) => setReasonInput(e.target.value)}
+                        placeholder={
+                          adjustDirection === 'entrada'
+                            ? 'Ex: Compra do fornecedor'
+                            : 'Ex: Quebra ou uso interno'
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={isUpdating}>
+                      {isUpdating
+                        ? 'Registrando...'
+                        : adjustDirection === 'entrada'
+                          ? 'Registrar Entrada'
+                          : 'Registrar Saída'}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
     </div>
