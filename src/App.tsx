@@ -1,8 +1,191 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppHeader, AppTab } from './components/AppHeader';
+import { DemoBanner } from './components/DemoBanner';
+import { buildSaleItemsFromQuote } from './domain/quoteCalculator';
+import {
+  CashFlowEntry,
+  Catalog,
+  FinancialSummary,
+  Quote,
+  QuoteStatus,
+  Sale,
+  StockItem,
+} from './domain/types';
+import { FinancialPage } from './pages/FinancialPage';
+import { PosDraft, PosPage } from './pages/PosPage';
+import { QuotePage } from './pages/QuotePage';
+import { StockPage } from './pages/StockPage';
+import {
+  addCashFlowEntry,
+  adjustStock,
+  createSale,
+  CreateSaleInput,
+  getCatalog,
+  getFinancialSummary,
+  listCashFlow,
+  listQuotes,
+  listSales,
+  listStock,
+  resetDemoData,
+  saveQuote,
+  SaveQuoteInput,
+  updateQuoteStatus,
+} from './services/api';
+
 export function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>('orcamento');
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [stock, setStock] = useState<StockItem[]>([]);
+  const [cashFlow, setCashFlow] = useState<CashFlowEntry[]>([]);
+  const [summary, setSummary] = useState<FinancialSummary>({
+    totalInCents: 0,
+    totalOutCents: 0,
+    balanceCents: 0,
+  });
+  const [posDraft, setPosDraft] = useState<PosDraft | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  const loadAllData = useCallback(async () => {
+    const [
+      loadedCatalog,
+      loadedQuotes,
+      loadedSales,
+      loadedStock,
+      loadedCashFlow,
+      loadedSummary,
+    ] = await Promise.all([
+      getCatalog(),
+      listQuotes(),
+      listSales(),
+      listStock(),
+      listCashFlow(),
+      getFinancialSummary(),
+    ]);
+
+    setCatalog(loadedCatalog);
+    setQuotes(loadedQuotes);
+    setSales(loadedSales);
+    setStock(loadedStock);
+    setCashFlow(loadedCashFlow);
+    setSummary(loadedSummary);
+  }, []);
+
+  useEffect(() => {
+    void loadAllData();
+  }, [loadAllData]);
+
+  const lowStockCount = useMemo(
+    () => stock.filter((item) => item.quantity <= item.minQuantity).length,
+    [stock],
+  );
+
+  async function handleResetDemo() {
+    setIsResetting(true);
+    try {
+      await resetDemoData();
+      setPosDraft(null);
+      await loadAllData();
+    } finally {
+      setIsResetting(false);
+    }
+  }
+
+  async function handleSaveQuote(input: SaveQuoteInput): Promise<Quote> {
+    const saved = await saveQuote(input);
+    setQuotes(await listQuotes());
+    return saved;
+  }
+
+  async function handleUpdateQuoteStatus(id: string, status: QuoteStatus): Promise<Quote> {
+    const updated = await updateQuoteStatus(id, status);
+    setQuotes(await listQuotes());
+    return updated;
+  }
+
+  function handleSendQuoteToPos(quote: Quote) {
+    if (!catalog) {
+      return;
+    }
+    const saleItems = buildSaleItemsFromQuote(quote, catalog);
+    setPosDraft({
+      quoteId: quote.id,
+      customerName: quote.customerName,
+      items: saleItems,
+      discountCents: quote.discountCents,
+    });
+    setActiveTab('pdv');
+  }
+
+  async function handleCreateSale(input: CreateSaleInput) {
+    const result = await createSale(input);
+    await loadAllData();
+    return result;
+  }
+
+  async function handleAdjustStock(id: string, delta: number, reason: string) {
+    const updated = await adjustStock(id, delta, reason);
+    setStock(await listStock());
+    return updated;
+  }
+
+  async function handleAddCashFlowEntry(input: Omit<CashFlowEntry, 'id' | 'createdAt'>) {
+    const entry = await addCashFlowEntry(input);
+    const [nextCashFlow, nextSummary] = await Promise.all([
+      listCashFlow(),
+      getFinancialSummary(),
+    ]);
+    setCashFlow(nextCashFlow);
+    setSummary(nextSummary);
+    return entry;
+  }
+
   return (
-    <main>
-      <h1>Vidraçaria — Sistema Comercial</h1>
-      <p>Núcleo inicial configurado (ARK-003-01).</p>
-    </main>
+    <div>
+      <DemoBanner isResetting={isResetting} onResetDemo={handleResetDemo} />
+      <AppHeader
+        activeTab={activeTab}
+        lowStockCount={lowStockCount}
+        onSelectTab={setActiveTab}
+      />
+      <main className="container">
+        {!catalog ? (
+          <p className="text-muted">Carregando sistema...</p>
+        ) : (
+          <>
+            {activeTab === 'orcamento' && (
+              <QuotePage
+                catalog={catalog}
+                quotes={quotes}
+                onSaveQuote={handleSaveQuote}
+                onUpdateQuoteStatus={handleUpdateQuoteStatus}
+                onSendQuoteToPos={handleSendQuoteToPos}
+              />
+            )}
+            {activeTab === 'pdv' && (
+              <PosPage
+                catalog={catalog}
+                quotes={quotes}
+                sales={sales}
+                initialDraft={posDraft}
+                onClearDraft={() => setPosDraft(null)}
+                onCreateSale={handleCreateSale}
+              />
+            )}
+            {activeTab === 'estoque' && (
+              <StockPage stock={stock} onAdjustStock={handleAdjustStock} />
+            )}
+            {activeTab === 'financeiro' && (
+              <FinancialPage
+                cashFlow={cashFlow}
+                summary={summary}
+                onAddEntry={handleAddCashFlowEntry}
+              />
+            )}
+          </>
+        )}
+      </main>
+    </div>
   );
 }
