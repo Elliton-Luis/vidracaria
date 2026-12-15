@@ -1,5 +1,14 @@
+import { AlertTriangle, Check, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { formatCentsToBrl, formatDateTimePtBr, parseBrlInputToCents } from '../domain/formatters';
+import { Alert } from '../components/ui/alert';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Input, Label, Select } from '../components/ui/input';
+import {
+  formatCentsToBrl,
+  formatDateTimePtBr,
+  parseBrlInputToCents,
+} from '../domain/formatters';
 import { buildSaleItemsFromQuote } from '../domain/quoteCalculator';
 import { Catalog, PaymentMethod, Quote, Sale, SaleItem, StockItem } from '../domain/types';
 import { CreateSaleInput } from '../services/api';
@@ -78,7 +87,8 @@ export function PosPage({
   );
 
   const discountCents = parseBrlInputToCents(discountInput);
-  const totalCents = discountCents >= 0 ? Math.max(0, subtotalCents - discountCents) : subtotalCents;
+  const totalCents =
+    discountCents >= 0 ? Math.max(0, subtotalCents - discountCents) : subtotalCents;
 
   function handleLoadQuote(selectedId: string) {
     setError(null);
@@ -176,230 +186,267 @@ export function PosPage({
   }
 
   return (
-    <div className="stack-md">
-      <h2 className="page-title">PDV — Ponto de Venda</h2>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-neutral-950">PDV — Ponto de Venda</h2>
+        <p className="text-sm text-neutral-600">
+          Converta orçamentos ou registre vendas diretas com baixa de estoque e entrada no caixa.
+        </p>
+      </div>
 
       {error && (
-        <div className="alert alert-danger" role="alert">
+        <Alert variant="danger" role="alert">
           {error}
-        </div>
+        </Alert>
       )}
       {successMsg && (
-        <div className="alert alert-success" role="status">
+        <Alert variant="success" role="status">
           {successMsg}
-        </div>
+        </Alert>
       )}
       {lowStockAlerts.length > 0 && (
-        <div className="alert alert-warning" role="status">
-          <strong>Alerta de estoque baixo após venda:</strong>{' '}
-          {lowStockAlerts.map((item) => `${item.name} (${item.quantity} ${item.unit})`).join(', ')}
-        </div>
+        <Alert variant="warning" role="status">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <strong>Alerta de estoque baixo após venda:</strong>{' '}
+            {lowStockAlerts
+              .map((item) => `${item.name} (${item.quantity} ${item.unit})`)
+              .join(', ')}
+          </div>
+        </Alert>
       )}
 
-      <div className="two-col-grid">
-        <section className="card stack-md" aria-label="Itens da venda">
-          <div className="field">
-            <label htmlFor="pos-load-quote">Carregar Orçamento Aberto</label>
-            <select
-              id="pos-load-quote"
-              value={quoteId ?? ''}
-              onChange={(e) => handleLoadQuote(e.target.value)}
-            >
-              <option value="">-- Selecionar orçamento --</option>
-              {availableQuotes.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.code} — {q.customerName} ({formatCentsToBrl(q.totalCents)})
-                </option>
-              ))}
-            </select>
-          </div>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-start">
+        <Card className="md:col-span-7" aria-label="Itens da venda">
+          <CardHeader>
+            <CardTitle>Itens da Venda</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-load-quote">Carregar Orçamento Aberto</Label>
+              <Select
+                id="pos-load-quote"
+                value={quoteId ?? ''}
+                onChange={(e) => handleLoadQuote(e.target.value)}
+              >
+                <option value="">-- Selecionar orçamento --</option>
+                {availableQuotes.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.code} — {q.customerName} ({formatCentsToBrl(q.totalCents)})
+                  </option>
+                ))}
+              </Select>
+            </div>
 
-          <hr className="divider" />
+            <hr className="border-neutral-200" />
 
-          <h3 className="section-title" style={{ marginBottom: 0 }}>
-            Adicionar Item Avulso
-          </h3>
-          <div className="form-grid form-grid-3">
-            <div className="field">
-              <label htmlFor="pos-item-desc">Descrição</label>
-              <input
-                id="pos-item-desc"
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold text-neutral-900">Adicionar Item Avulso</h4>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pos-item-desc">Descrição</Label>
+                  <Input
+                    id="pos-item-desc"
+                    type="text"
+                    value={directDescription}
+                    onChange={(e) => setDirectDescription(e.target.value)}
+                    placeholder="Ex: Silicone Neutro"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pos-item-qty">Quantidade</Label>
+                  <Input
+                    id="pos-item-qty"
+                    type="number"
+                    min={1}
+                    className="tabular"
+                    value={directQty}
+                    onChange={(e) => setDirectQty(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pos-item-price">Unitário (R$)</Label>
+                  <Input
+                    id="pos-item-price"
+                    type="text"
+                    inputMode="decimal"
+                    className="tabular"
+                    placeholder="32,00"
+                    value={directPriceInput}
+                    onChange={(e) => setDirectPriceInput(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-neutral-500">
+                  {quoteId ? 'Venda vinculada a orçamento' : 'Venda direta de balcão'}
+                </span>
+                <Button variant="outline" onClick={handleAddDirectItem}>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Adicionar ao PDV</span>
+                </Button>
+              </div>
+            </div>
+
+            <hr className="border-neutral-200" />
+
+            <div className="space-y-2">
+              <h4 className="text-sm font-semibold text-neutral-900">
+                Carrinho ({items.length})
+              </h4>
+              {items.length === 0 ? (
+                <p className="rounded-md border border-dashed border-neutral-300 p-3 text-xs text-neutral-500">
+                  Nenhum item no caixa. Carregue um orçamento ou adicione um item acima.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {items.map((item, idx) => (
+                    <div
+                      key={`${item.description}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-neutral-200 px-3 py-2"
+                    >
+                      <div>
+                        <div className="text-sm font-semibold text-neutral-950">
+                          {item.description}
+                        </div>
+                        <div className="text-xs text-neutral-500 tabular">
+                          {item.quantity}x {formatCentsToBrl(item.unitPriceCents)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold tabular">
+                          {formatCentsToBrl(item.totalCents)}
+                        </span>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => handleRemoveItem(idx)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Remover</span>
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="md:col-span-5 bg-neutral-50/70" aria-label="Fechamento da venda">
+          <CardHeader>
+            <CardTitle>Fechamento</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-customer">Cliente</Label>
+              <Input
+                id="pos-customer"
                 type="text"
-                value={directDescription}
-                onChange={(e) => setDirectDescription(e.target.value)}
-                placeholder="Ex: Silicone Neutro"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Nome do cliente ou Balcão"
               />
             </div>
-            <div className="field">
-              <label htmlFor="pos-item-qty">Quantidade</label>
-              <input
-                id="pos-item-qty"
-                type="number"
-                min={1}
-                className="tabular"
-                value={directQty}
-                onChange={(e) => setDirectQty(e.target.value)}
-              />
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-payment">Forma de Pagamento</Label>
+              <Select
+                id="pos-payment"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+              >
+                <option value="pix">PIX</option>
+                <option value="dinheiro">Dinheiro</option>
+                <option value="cartao_debito">Cartão de Débito</option>
+                <option value="cartao_credito">Cartão de Crédito</option>
+              </Select>
             </div>
-            <div className="field">
-              <label htmlFor="pos-item-price">Unitário (R$)</label>
-              <input
-                id="pos-item-price"
+
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-discount">Desconto (R$)</Label>
+              <Input
+                id="pos-discount"
                 type="text"
                 inputMode="decimal"
                 className="tabular"
-                placeholder="32,00"
-                value={directPriceInput}
-                onChange={(e) => setDirectPriceInput(e.target.value)}
+                value={discountInput}
+                onChange={(e) => setDiscountInput(e.target.value)}
               />
             </div>
-          </div>
 
-          <div className="row-between">
-            <span className="text-muted" style={{ fontSize: '0.875rem' }}>
-              {quoteId ? 'Venda vinculada a orçamento' : 'Venda direta de balcão'}
-            </span>
-            <button type="button" className="btn btn-secondary" onClick={handleAddDirectItem}>
-              Adicionar ao PDV
-            </button>
-          </div>
+            <label className="inline-flex items-center gap-2.5 text-sm font-medium text-neutral-800 cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-neutral-950"
+                checked={autoDeductStock}
+                onChange={(e) => setAutoDeductStock(e.target.checked)}
+              />
+              <span>Dar baixa automática no estoque</span>
+            </label>
 
-          <hr className="divider" />
+            <hr className="border-neutral-200" />
 
-          <div className="stack-sm">
-            <h3 className="section-title" style={{ marginBottom: 0 }}>
-              Itens da Venda ({items.length})
-            </h3>
-            {items.length === 0 ? (
-              <p className="text-muted" style={{ margin: 0, fontSize: '0.875rem' }}>
-                Nenhum item no caixa. Carregue um orçamento ou adicione um item acima.
-              </p>
-            ) : (
-              items.map((item, idx) => (
-                <div key={`${item.description}-${idx}`} className="hardware-row">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{item.description}</div>
-                    <div className="text-muted tabular" style={{ fontSize: '0.75rem' }}>
-                      {item.quantity}x {formatCentsToBrl(item.unitPriceCents)}
-                    </div>
-                  </div>
-                  <div className="row-gap">
-                    <span className="tabular" style={{ fontWeight: 700 }}>
-                      {formatCentsToBrl(item.totalCents)}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => handleRemoveItem(idx)}
-                    >
-                      Remover
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+            <div className="space-y-1.5 text-sm tabular">
+              <div className="flex justify-between">
+                <span className="text-neutral-600">Subtotal</span>
+                <span>{formatCentsToBrl(subtotalCents)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-neutral-600">Desconto</span>
+                <span>-{formatCentsToBrl(discountCents >= 0 ? discountCents : 0)}</span>
+              </div>
+              <div className="flex items-baseline justify-between pt-1">
+                <strong className="text-base text-neutral-950">Total a Receber</strong>
+                <span className="text-2xl font-bold text-neutral-950">
+                  {formatCentsToBrl(totalCents)}
+                </span>
+              </div>
+            </div>
 
-        <aside className="card card-surface stack-md" aria-label="Fechamento da venda">
-          <div className="field">
-            <label htmlFor="pos-customer">Cliente</label>
-            <input
-              id="pos-customer"
-              type="text"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Nome do cliente ou Balcão"
-            />
-          </div>
-
-          <div className="field">
-            <label htmlFor="pos-payment">Forma de Pagamento</label>
-            <select
-              id="pos-payment"
-              value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+            <Button
+              className="w-full"
+              disabled={isSubmitting || items.length === 0}
+              onClick={handleFinalizeSale}
             >
-              <option value="pix">PIX</option>
-              <option value="dinheiro">Dinheiro</option>
-              <option value="cartao_debito">Cartão de Débito</option>
-              <option value="cartao_credito">Cartão de Crédito</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="pos-discount">Desconto (R$)</label>
-            <input
-              id="pos-discount"
-              type="text"
-              inputMode="decimal"
-              className="tabular"
-              value={discountInput}
-              onChange={(e) => setDiscountInput(e.target.value)}
-            />
-          </div>
-
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={autoDeductStock}
-              onChange={(e) => setAutoDeductStock(e.target.checked)}
-            />
-            <span>Dar baixa automática no estoque</span>
-          </label>
-
-          <hr className="divider" />
-
-          <div className="stack-sm tabular">
-            <div className="row-between">
-              <span className="text-muted">Subtotal</span>
-              <span>{formatCentsToBrl(subtotalCents)}</span>
-            </div>
-            <div className="row-between">
-              <span className="text-muted">Desconto</span>
-              <span>-{formatCentsToBrl(discountCents >= 0 ? discountCents : 0)}</span>
-            </div>
-            <div className="row-between">
-              <strong>Total a Receber</strong>
-              <span className="total-highlight">{formatCentsToBrl(totalCents)}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={isSubmitting || items.length === 0}
-            onClick={handleFinalizeSale}
-          >
-            {isSubmitting ? 'Registrando...' : 'Finalizar Venda'}
-          </button>
-        </aside>
+              <Check className="h-4 w-4" aria-hidden="true" />
+              <span>{isSubmitting ? 'Registrando...' : 'Finalizar Venda'}</span>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
 
-      <section className="stack-sm" aria-label="Histórico de vendas">
-        <h3 className="section-title">Vendas Recentes</h3>
+      <section className="space-y-3" aria-label="Histórico de vendas">
+        <h3 className="text-lg font-semibold text-neutral-950">Vendas Recentes</h3>
         {sales.length === 0 ? (
-          <div className="card text-muted">Nenhuma venda registrada ainda.</div>
+          <Card className="p-4 text-sm text-neutral-500">Nenhuma venda registrada ainda.</Card>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Cliente</th>
-                  <th>Pagamento</th>
-                  <th>Data</th>
-                  <th className="text-right">Total</th>
+                <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-700">
+                  <th className="px-4 py-2.5 font-semibold">Código</th>
+                  <th className="px-4 py-2.5 font-semibold">Cliente</th>
+                  <th className="px-4 py-2.5 font-semibold">Pagamento</th>
+                  <th className="px-4 py-2.5 font-semibold">Data</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Total</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-neutral-200">
                 {sales.map((sale) => (
-                  <tr key={sale.id}>
-                    <td className="mono">{sale.code}</td>
-                    <td>{sale.customerName}</td>
-                    <td>{PAYMENT_LABELS[sale.paymentMethod]}</td>
-                    <td className="tabular text-muted">{formatDateTimePtBr(sale.createdAt)}</td>
-                    <td className="text-right tabular" style={{ fontWeight: 600 }}>
+                  <tr key={sale.id} className="hover:bg-neutral-50/70">
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold">{sale.code}</td>
+                    <td className="px-4 py-2.5 font-medium text-neutral-900">
+                      {sale.customerName}
+                    </td>
+                    <td className="px-4 py-2.5 text-neutral-700">
+                      {PAYMENT_LABELS[sale.paymentMethod]}
+                    </td>
+                    <td className="px-4 py-2.5 tabular text-neutral-500">
+                      {formatDateTimePtBr(sale.createdAt)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-semibold tabular">
                       {formatCentsToBrl(sale.totalCents)}
                     </td>
                   </tr>

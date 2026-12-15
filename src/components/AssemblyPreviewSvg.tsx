@@ -33,7 +33,7 @@ export function AssemblyPreviewSvg({
   const y = Math.round((160 - rectH) / 2);
 
   return (
-    <div className="svg-preview-box">
+    <div className="flex flex-col items-center gap-2 rounded-md border border-neutral-900 bg-white p-3">
       <svg
         viewBox="0 0 240 175"
         width="240"
@@ -63,12 +63,7 @@ export function AssemblyPreviewSvg({
         )}
 
         {preset === 'porta' && (
-          <circle
-            cx={x + rectW - 10}
-            cy={y + rectH / 2}
-            r="3"
-            fill="#0A0A0A"
-          />
+          <circle cx={x + rectW - 10} cy={y + rectH / 2} r="3" fill="#0A0A0A" />
         )}
 
         {preset === 'espelho' && (
@@ -114,8 +109,8 @@ export function AssemblyPreviewSvg({
           {safeH} mm
         </text>
       </svg>
-      <div className="text-muted" style={{ fontSize: '0.75rem', textAlign: 'center' }}>
-        <strong>{PRESET_LABELS[preset]}</strong> — {glassLabel}
+      <div className="text-center text-xs text-neutral-600">
+        <strong className="text-neutral-900">{PRESET_LABELS[preset]}</strong> — {glassLabel}
       </div>
     </div>
   );

@@ -1,4 +1,10 @@
+import { Minus, Plus } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
+import { Alert } from '../components/ui/alert';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Input, Label, Select } from '../components/ui/input';
 import { StockCategory, StockItem } from '../domain/types';
 
 interface StockPageProps {
@@ -12,14 +18,17 @@ const CATEGORY_LABELS: Record<StockCategory, string> = {
   acessorio: 'Acessório',
 };
 
-function getStockStatus(item: StockItem): { label: string; className: string } {
+function getStockStatus(item: StockItem): {
+  label: string;
+  variant: 'danger' | 'warning' | 'success';
+} {
   if (item.quantity <= 0) {
-    return { label: 'Zerado', className: 'badge badge-danger' };
+    return { label: 'Zerado', variant: 'danger' };
   }
   if (item.quantity <= item.minQuantity) {
-    return { label: 'Baixo', className: 'badge badge-warning' };
+    return { label: 'Baixo', variant: 'warning' };
   }
-  return { label: 'OK', className: 'badge badge-success' };
+  return { label: 'OK', variant: 'success' };
 }
 
 export function StockPage({ stock, onAdjustStock }: StockPageProps) {
@@ -94,141 +103,154 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
   }
 
   return (
-    <div className="stack-md">
-      <div className="row-between">
-        <h2 className="page-title" style={{ marginBottom: 0 }}>
-          Estoque
-        </h2>
-        <div className="row-gap">
-          <button
-            type="button"
-            className={`btn btn-sm ${filterMode === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-neutral-950">Estoque</h2>
+          <p className="text-sm text-neutral-600">
+            Controle de chapas, ferragens e acessórios com alertas automáticos de reposição.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={filterMode === 'all' ? 'default' : 'outline'}
+            size="sm"
             onClick={() => setFilterMode('all')}
           >
             Todos ({stock.length})
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${filterMode === 'low' ? 'btn-primary' : 'btn-secondary'}`}
+          </Button>
+          <Button
+            variant={filterMode === 'low' ? 'default' : 'outline'}
+            size="sm"
             onClick={() => setFilterMode('low')}
           >
             Baixo / Zerado ({lowCount})
-          </button>
+          </Button>
         </div>
       </div>
 
       {error && (
-        <div className="alert alert-danger" role="alert">
+        <Alert variant="danger" role="alert">
           {error}
-        </div>
+        </Alert>
       )}
       {feedback && (
-        <div className="alert alert-success" role="status">
+        <Alert variant="success" role="status">
           {feedback}
-        </div>
+        </Alert>
       )}
 
-      <form className="card card-surface stack-sm" onSubmit={handleCustomAdjust}>
-        <h3 className="section-title" style={{ marginBottom: 0 }}>
-          Ajuste Manual
-        </h3>
-        <div className="form-grid form-grid-3">
-          <div className="field">
-            <label htmlFor="stock-item-select">Item</label>
-            <select
-              id="stock-item-select"
-              value={selectedItemId || stock[0]?.id || ''}
-              onChange={(e) => setSelectedItemId(e.target.value)}
-            >
-              {stock.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.sku} — {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="stock-delta">Variação (+/-)</label>
-            <input
-              id="stock-delta"
-              type="text"
-              className="tabular"
-              value={deltaInput}
-              onChange={(e) => setDeltaInput(e.target.value)}
-              placeholder="Ex: 5 ou -2.5"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="stock-reason">Motivo</label>
-            <input
-              id="stock-reason"
-              type="text"
-              value={reasonInput}
-              onChange={(e) => setReasonInput(e.target.value)}
-              placeholder="Ex: Reposição fornecedor"
-            />
-          </div>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" className="btn btn-primary" disabled={isUpdating}>
-            {isUpdating ? 'Aplicando...' : 'Aplicar Ajuste'}
-          </button>
-        </div>
-      </form>
+      <Card className="bg-neutral-50/70">
+        <CardHeader>
+          <CardTitle>Ajuste Manual</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="space-y-4" onSubmit={handleCustomAdjust}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="stock-item-select">Item</Label>
+                <Select
+                  id="stock-item-select"
+                  value={selectedItemId || stock[0]?.id || ''}
+                  onChange={(e) => setSelectedItemId(e.target.value)}
+                >
+                  {stock.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.sku} — {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="stock-delta">Variação (+/-)</Label>
+                <Input
+                  id="stock-delta"
+                  type="text"
+                  className="tabular"
+                  value={deltaInput}
+                  onChange={(e) => setDeltaInput(e.target.value)}
+                  placeholder="Ex: 5 ou -2.5"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="stock-reason">Motivo</Label>
+                <Input
+                  id="stock-reason"
+                  type="text"
+                  value={reasonInput}
+                  onChange={(e) => setReasonInput(e.target.value)}
+                  placeholder="Ex: Reposição fornecedor"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={isUpdating}>
+                {isUpdating ? 'Aplicando...' : 'Aplicar Ajuste'}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       {visibleItems.length === 0 ? (
-        <div className="card text-muted">Nenhum item em alerta de estoque baixo ou zerado.</div>
+        <Card className="p-4 text-sm text-neutral-500">
+          Nenhum item em alerta de estoque baixo ou zerado.
+        </Card>
       ) : (
-        <div className="table-wrap">
-          <table>
+        <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr>
-                <th>SKU</th>
-                <th>Item</th>
-                <th>Categoria</th>
-                <th className="text-right">Atual</th>
-                <th className="text-right">Mínimo</th>
-                <th>Status</th>
-                <th className="text-right">Ajuste Rápido</th>
+              <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-700">
+                <th className="px-4 py-2.5 font-semibold">SKU</th>
+                <th className="px-4 py-2.5 font-semibold">Item</th>
+                <th className="px-4 py-2.5 font-semibold">Categoria</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Atual</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Mínimo</th>
+                <th className="px-4 py-2.5 font-semibold">Status</th>
+                <th className="px-4 py-2.5 text-right font-semibold">Ajuste Rápido</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-neutral-200">
               {visibleItems.map((item) => {
                 const status = getStockStatus(item);
                 return (
-                  <tr key={item.id}>
-                    <td className="mono">{item.sku}</td>
-                    <td>{item.name}</td>
-                    <td>{CATEGORY_LABELS[item.category]}</td>
-                    <td className="text-right tabular" style={{ fontWeight: 700 }}>
+                  <tr key={item.id} className="hover:bg-neutral-50/70">
+                    <td className="px-4 py-2.5 font-mono text-xs font-semibold">{item.sku}</td>
+                    <td className="px-4 py-2.5 font-medium text-neutral-900">{item.name}</td>
+                    <td className="px-4 py-2.5 text-neutral-600">
+                      {CATEGORY_LABELS[item.category]}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-bold tabular">
                       {item.quantity} {item.unit}
                     </td>
-                    <td className="text-right tabular text-muted">
+                    <td className="px-4 py-2.5 text-right tabular text-neutral-500">
                       {item.minQuantity} {item.unit}
                     </td>
-                    <td>
-                      <span className={status.className}>{status.label}</span>
+                    <td className="px-4 py-2.5">
+                      <Badge variant={status.variant}>{status.label}</Badge>
                     </td>
-                    <td className="text-right">
-                      <div className="row-gap" style={{ justifyContent: 'flex-end' }}>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="inline-flex justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
                           disabled={isUpdating || item.quantity <= 0}
                           aria-label={`Diminuir 1 ${item.name}`}
                           onClick={() => handleQuickAdjust(item, -1)}
                         >
-                          -1
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
+                          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>1</span>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           disabled={isUpdating}
                           aria-label={`Adicionar 1 ${item.name}`}
                           onClick={() => handleQuickAdjust(item, 1)}
                         >
-                          +1
-                        </button>
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>1</span>
+                        </Button>
                       </div>
                     </td>
                   </tr>

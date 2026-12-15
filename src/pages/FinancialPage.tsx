@@ -1,5 +1,15 @@
+import { Plus, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { formatCentsToBrl, formatDateTimePtBr, parseBrlInputToCents } from '../domain/formatters';
+import { Alert } from '../components/ui/alert';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { Input, Label, Select } from '../components/ui/input';
+import {
+  formatCentsToBrl,
+  formatDateTimePtBr,
+  parseBrlInputToCents,
+} from '../domain/formatters';
 import { CashFlowEntry, CashFlowType, FinancialSummary } from '../domain/types';
 
 interface FinancialPageProps {
@@ -53,146 +63,157 @@ export function FinancialPage({ cashFlow, summary, onAddEntry }: FinancialPagePr
   const isNegativeBalance = summary.balanceCents < 0;
 
   return (
-    <div className="stack-md">
-      <h2 className="page-title">Financeiro — Fluxo de Caixa</h2>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-neutral-950">
+          Financeiro — Fluxo de Caixa
+        </h2>
+        <p className="text-sm text-neutral-600">
+          Entradas automáticas do PDV e lançamentos manuais de despesas ou receitas.
+        </p>
+      </div>
 
-      <div className="summary-grid" aria-label="Resumo financeiro">
-        <div className="card">
-          <div className="text-muted" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-            Entradas
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Resumo financeiro">
+        <Card className="p-5">
+          <div className="flex items-center justify-between text-sm font-medium text-neutral-600">
+            <span>Entradas</span>
+            <TrendingUp className="h-4 w-4 text-green-700" aria-hidden="true" />
           </div>
-          <p className="metric-value" style={{ color: 'var(--status-success)' }}>
+          <p className="mt-2 text-2xl font-bold text-green-800 tabular">
             {formatCentsToBrl(summary.totalInCents)}
           </p>
-        </div>
-        <div className="card">
-          <div className="text-muted" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-            Saídas
+        </Card>
+
+        <Card className="p-5">
+          <div className="flex items-center justify-between text-sm font-medium text-neutral-600">
+            <span>Saídas</span>
+            <TrendingDown className="h-4 w-4 text-red-700" aria-hidden="true" />
           </div>
-          <p className="metric-value" style={{ color: 'var(--status-danger)' }}>
+          <p className="mt-2 text-2xl font-bold text-red-700 tabular">
             {formatCentsToBrl(summary.totalOutCents)}
           </p>
-        </div>
-        <div className="card card-surface">
-          <div className="text-muted" style={{ fontSize: '0.875rem', fontWeight: 600 }}>
-            Saldo Atual {isNegativeBalance ? '(Negativo)' : ''}
+        </Card>
+
+        <Card className="bg-neutral-50/80 p-5">
+          <div className="flex items-center justify-between text-sm font-medium text-neutral-600">
+            <span>Saldo Atual {isNegativeBalance ? '(Negativo)' : ''}</span>
+            <Wallet className="h-4 w-4 text-neutral-900" aria-hidden="true" />
           </div>
           <p
-            className="metric-value"
-            style={{ color: isNegativeBalance ? 'var(--status-danger)' : 'var(--text-primary)' }}
+            className={`mt-2 text-2xl font-bold tabular ${
+              isNegativeBalance ? 'text-red-700' : 'text-neutral-950'
+            }`}
           >
             {formatCentsToBrl(summary.balanceCents)}
           </p>
-        </div>
+        </Card>
       </div>
 
       {error && (
-        <div className="alert alert-danger" role="alert">
+        <Alert variant="danger" role="alert">
           {error}
-        </div>
+        </Alert>
       )}
       {feedback && (
-        <div className="alert alert-success" role="status">
+        <Alert variant="success" role="status">
           {feedback}
-        </div>
+        </Alert>
       )}
 
-      <form className="card stack-sm" onSubmit={handleSubmit}>
-        <h3 className="section-title" style={{ marginBottom: 0 }}>
-          Novo Lançamento Manual
-        </h3>
-        <div className="form-grid form-grid-2">
-          <div className="field">
-            <label htmlFor="cf-type">Tipo</label>
-            <select
-              id="cf-type"
-              value={type}
-              onChange={(e) => setType(e.target.value as CashFlowType)}
-            >
-              <option value="entrada">Entrada</option>
-              <option value="saida">Saída</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="cf-category">Categoria</label>
-            <input
-              id="cf-category"
-              type="text"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              placeholder="Ex: Compra de Chapas, Frete"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="cf-desc">Descrição</label>
-            <input
-              id="cf-desc"
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ex: Pagamento entrega obra centro"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="cf-amount">Valor (R$)</label>
-            <input
-              id="cf-amount"
-              type="text"
-              inputMode="decimal"
-              className="tabular"
-              value={amountInput}
-              onChange={(e) => setAmountInput(e.target.value)}
-              placeholder="150,00"
-            />
-          </div>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" className="btn btn-primary" disabled={isSaving}>
-            {isSaving ? 'Registrando...' : 'Registrar Lançamento'}
-          </button>
-        </div>
-      </form>
+      <Card>
+        <CardHeader>
+          <CardTitle>Novo Lançamento Manual</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="space-y-4" onSubmit={handleSubmit}>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="cf-type">Tipo</Label>
+                <Select
+                  id="cf-type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value as CashFlowType)}
+                >
+                  <option value="entrada">Entrada</option>
+                  <option value="saida">Saída</option>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cf-category">Categoria</Label>
+                <Input
+                  id="cf-category"
+                  type="text"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  placeholder="Ex: Compra de Chapas, Frete"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cf-desc">Descrição</Label>
+                <Input
+                  id="cf-desc"
+                  type="text"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Ex: Pagamento entrega obra centro"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cf-amount">Valor (R$)</Label>
+                <Input
+                  id="cf-amount"
+                  type="text"
+                  inputMode="decimal"
+                  className="tabular"
+                  value={amountInput}
+                  onChange={(e) => setAmountInput(e.target.value)}
+                  placeholder="150,00"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={isSaving}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>{isSaving ? 'Registrando...' : 'Registrar Lançamento'}</span>
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
-      <section className="stack-sm" aria-label="Extrato de lançamentos">
-        <h3 className="section-title">Extrato</h3>
+      <section className="space-y-3" aria-label="Extrato de lançamentos">
+        <h3 className="text-lg font-semibold text-neutral-950">Extrato</h3>
         {cashFlow.length === 0 ? (
-          <div className="card text-muted">Nenhum lançamento registrado.</div>
+          <Card className="p-4 text-sm text-neutral-500">Nenhum lançamento registrado.</Card>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr>
-                  <th>Data</th>
-                  <th>Tipo</th>
-                  <th>Categoria</th>
-                  <th>Descrição</th>
-                  <th className="text-right">Valor</th>
+                <tr className="border-b border-neutral-200 bg-neutral-50 text-neutral-700">
+                  <th className="px-4 py-2.5 font-semibold">Data</th>
+                  <th className="px-4 py-2.5 font-semibold">Tipo</th>
+                  <th className="px-4 py-2.5 font-semibold">Categoria</th>
+                  <th className="px-4 py-2.5 font-semibold">Descrição</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Valor</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-neutral-200">
                 {cashFlow.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="tabular text-muted">{formatDateTimePtBr(entry.createdAt)}</td>
-                    <td>
-                      <span
-                        className={
-                          entry.type === 'entrada' ? 'badge badge-success' : 'badge badge-danger'
-                        }
-                      >
-                        {entry.type === 'entrada' ? 'Entrada' : 'Saída'}
-                      </span>
+                  <tr key={entry.id} className="hover:bg-neutral-50/70">
+                    <td className="px-4 py-2.5 tabular text-neutral-500">
+                      {formatDateTimePtBr(entry.createdAt)}
                     </td>
-                    <td>{entry.category}</td>
-                    <td>{entry.description}</td>
+                    <td className="px-4 py-2.5">
+                      <Badge variant={entry.type === 'entrada' ? 'success' : 'danger'}>
+                        {entry.type === 'entrada' ? 'Entrada' : 'Saída'}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 font-medium text-neutral-800">{entry.category}</td>
+                    <td className="px-4 py-2.5 text-neutral-700">{entry.description}</td>
                     <td
-                      className="text-right tabular"
-                      style={{
-                        fontWeight: 700,
-                        color:
-                          entry.type === 'entrada'
-                            ? 'var(--status-success)'
-                            : 'var(--status-danger)',
-                      }}
+                      className={`px-4 py-2.5 text-right font-bold tabular ${
+                        entry.type === 'entrada' ? 'text-green-800' : 'text-red-700'
+                      }`}
                     >
                       {entry.type === 'entrada' ? '+' : '-'}
                       {formatCentsToBrl(entry.amountCents)}

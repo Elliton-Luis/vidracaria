@@ -142,16 +142,16 @@ export function App() {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-white text-neutral-950">
       <DemoBanner isResetting={isResetting} onResetDemo={handleResetDemo} />
       <AppHeader
         activeTab={activeTab}
         lowStockCount={lowStockCount}
         onSelectTab={setActiveTab}
       />
-      <main className="container">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {!catalog ? (
-          <p className="text-muted">Carregando sistema...</p>
+          <p className="text-sm text-neutral-500">Carregando sistema...</p>
         ) : (
           <>
             {activeTab === 'orcamento' && (
