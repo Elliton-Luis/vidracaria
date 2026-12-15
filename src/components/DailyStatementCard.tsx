@@ -1,4 +1,13 @@
 import {
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart,
+  ChartConfiguration,
+  LinearScale,
+  Tooltip,
+} from 'chart.js';
+import {
   BarChart3,
   Calendar,
   Download,
@@ -6,7 +15,9 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip);
 import { formatCentsToBrl } from '../domain/formatters';
 import { CashFlowEntry } from '../domain/types';
 import { cn } from '../lib/cn';
@@ -307,6 +318,8 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
   const [selectedDate, setSelectedDate] = useState<string>(
     () => availableDates[0] ?? getTodayDateKey(),
   );
+  const dailyChartCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dailyChartRef = useRef<Chart<'bar'> | null>(null);
 
   const dayEntries = useMemo(
     () => cashFlow.filter((entry) => toLocalDateKey(entry.createdAt) === selectedDate),
@@ -358,15 +371,83 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
   }
 
   const formattedDate = formatDateKeyPtBr(selectedDate);
-  const maxBarValue = Math.max(
-    1,
-    daySummary.totalInCents,
-    daySummary.totalOutCents,
-    Math.abs(daySummary.balanceCents),
-  );
-  const inBarPct = Math.round((daySummary.totalInCents / maxBarValue) * 100);
-  const outBarPct = Math.round((daySummary.totalOutCents / maxBarValue) * 100);
-  const balanceBarPct = Math.round((Math.abs(daySummary.balanceCents) / maxBarValue) * 100);
+
+  useEffect(() => {
+    const canvas = dailyChartCanvasRef.current;
+    if (!canvas) return;
+    if (dailyChartRef.current) {
+      dailyChartRef.current.destroy();
+      dailyChartRef.current = null;
+    }
+
+    const config: ChartConfiguration<'bar'> = {
+      type: 'bar',
+      data: {
+        labels: ['Ganhos (Entradas)', 'Custos (Saídas)', 'Saldo do Dia'],
+        datasets: [
+          {
+            label: formattedDate,
+            data: [
+              Number((daySummary.totalInCents / 100).toFixed(2)),
+              Number((daySummary.totalOutCents / 100).toFixed(2)),
+              Number((daySummary.balanceCents / 100).toFixed(2)),
+            ],
+            backgroundColor: [
+              '#059669',
+              '#dc2626',
+              daySummary.balanceCents >= 0 ? '#171717' : '#991b1b',
+            ],
+            borderRadius: 10,
+            maxBarThickness: 56,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#0a0a0a',
+            padding: 10,
+            cornerRadius: 10,
+            callbacks: {
+              label(ctx) {
+                return ` ${formatCentsToBrl(Math.round(Number(ctx.parsed.y ?? 0) * 100))}`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: '#404040',
+              font: { family: 'Inter, system-ui, sans-serif', size: 12, weight: 700 },
+            },
+          },
+          y: {
+            grid: { color: '#ececec' },
+            ticks: {
+              color: '#737373',
+              font: { family: 'ui-monospace, monospace', size: 11, weight: 600 },
+              callback(val) {
+                return `R$ ${Number(val).toLocaleString('pt-BR')}`;
+              },
+            },
+          },
+        },
+      },
+    };
+
+    dailyChartRef.current = new Chart(canvas, config);
+    return () => {
+      if (dailyChartRef.current) {
+        dailyChartRef.current.destroy();
+        dailyChartRef.current = null;
+      }
+    };
+  }, [daySummary.balanceCents, daySummary.totalInCents, daySummary.totalOutCents, formattedDate]);
 
   return (
     <Card className="border-neutral-300/90 bg-white" aria-label="Relatório diário e imagem resumo">
@@ -498,59 +579,9 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
                 )}
               </div>
 
-              {/* Comparative Horizontal Bars */}
-              <div className="space-y-2.5 text-xs tabular">
-                <div className="grid grid-cols-12 items-center gap-2">
-                  <span className="col-span-3 sm:col-span-2 font-bold text-neutral-700">
-                    Recebido
-                  </span>
-                  <div className="col-span-6 sm:col-span-7 h-5 overflow-hidden rounded-lg bg-neutral-200/80">
-                    <div
-                      className="h-full rounded-lg bg-emerald-600 transition-all duration-300"
-                      style={{ width: `${daySummary.totalInCents > 0 ? Math.max(4, inBarPct) : 0}%` }}
-                    />
-                  </div>
-                  <span className="col-span-3 text-right font-extrabold text-emerald-800">
-                    {formatCentsToBrl(daySummary.totalInCents)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-12 items-center gap-2">
-                  <span className="col-span-3 sm:col-span-2 font-bold text-neutral-700">
-                    Despesas
-                  </span>
-                  <div className="col-span-6 sm:col-span-7 h-5 overflow-hidden rounded-lg bg-neutral-200/80">
-                    <div
-                      className="h-full rounded-lg bg-red-600 transition-all duration-300"
-                      style={{
-                        width: `${daySummary.totalOutCents > 0 ? Math.max(4, outBarPct) : 0}%`,
-                      }}
-                    />
-                  </div>
-                  <span className="col-span-3 text-right font-extrabold text-red-700">
-                    {formatCentsToBrl(daySummary.totalOutCents)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-12 items-center gap-2">
-                  <span className="col-span-3 sm:col-span-2 font-bold text-neutral-700">Saldo</span>
-                  <div className="col-span-6 sm:col-span-7 h-5 overflow-hidden rounded-lg bg-neutral-200/80">
-                    <div
-                      className={cn(
-                        'h-full rounded-lg transition-all duration-300',
-                        daySummary.balanceCents >= 0 ? 'bg-neutral-900' : 'bg-red-800',
-                      )}
-                      style={{
-                        width: `${
-                          daySummary.balanceCents !== 0 ? Math.max(4, balanceBarPct) : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
-                  <span className="col-span-3 text-right font-extrabold text-neutral-950">
-                    {formatCentsToBrl(daySummary.balanceCents)}
-                  </span>
-                </div>
+              {/* Chart.js Daily Bar Chart */}
+              <div className="relative h-48 w-full">
+                <canvas ref={dailyChartCanvasRef} />
               </div>
 
               {/* Distribution Proportion Bar */}

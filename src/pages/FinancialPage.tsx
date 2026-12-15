@@ -1,6 +1,7 @@
 import { Plus, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { DailyStatementCard } from '../components/DailyStatementCard';
+import { MonthlyCashFlowChart } from '../components/MonthlyCashFlowChart';
 import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -169,6 +170,9 @@ export function FinancialPage({
           {feedback}
         </Alert>
       )}
+
+      {/* CHART.JS MONTHLY GAINS VS COSTS BAR CHART */}
+      <MonthlyCashFlowChart cashFlow={cashFlow} />
 
       {/* MASTER-DETAIL: SELECTION LIST LEFT + SELECTED ENTRY OR NEW FORM RIGHT */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
