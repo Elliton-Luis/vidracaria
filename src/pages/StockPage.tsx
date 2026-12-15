@@ -437,29 +437,25 @@ export function StockPage({
             )}
           </Button>
 
-          {isAdm ? (
-            <Button
-              variant={isCreatingProduct ? 'outline' : 'default'}
-              onClick={() => {
-                setError(null);
-                setIsCreatingProduct((prev) => !prev);
-              }}
-            >
-              {isCreatingProduct ? (
-                <>
-                  <X className="h-4 w-4" aria-hidden="true" />
-                  <span>Fechar</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Novo Produto</span>
-                </>
-              )}
-            </Button>
-          ) : (
-            <Badge variant="info">Cadastro de itens: ADM</Badge>
-          )}
+          <Button
+            variant={isCreatingProduct ? 'outline' : 'default'}
+            onClick={() => {
+              setError(null);
+              setIsCreatingProduct((prev) => !prev);
+            }}
+          >
+            {isCreatingProduct ? (
+              <>
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span>Fechar</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Novo Produto</span>
+              </>
+            )}
+          </Button>
         </div>
       </div>
 
@@ -628,18 +624,16 @@ export function StockPage({
                 <span>Limpar filtros</span>
               </Button>
             )}
-            {isAdm && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setError(null);
-                  setIsCreatingProduct(true);
-                }}
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Cadastrar Primeiro Produto</span>
-              </Button>
-            )}
+            <Button
+              size="sm"
+              onClick={() => {
+                setError(null);
+                setIsCreatingProduct(true);
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Cadastrar Primeiro Produto</span>
+            </Button>
           </div>
         </Card>
       ) : (
