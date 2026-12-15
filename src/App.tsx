@@ -38,6 +38,7 @@ import {
   listQuotes,
   listSales,
   listStock,
+  renameStockItem,
   resetDemoData,
   saveQuote,
   SaveQuoteInput,
@@ -237,6 +238,12 @@ export function App() {
     return created;
   }
 
+  async function handleRenameStockItem(id: string, name: string) {
+    const updated = await renameStockItem(id, name);
+    setStock(await listStock());
+    return updated;
+  }
+
   async function handleAddCashFlowEntry(input: Omit<CashFlowEntry, 'id' | 'createdAt'>) {
     const entry = await addCashFlowEntry(input);
     const [nextCashFlow, nextSummary] = await Promise.all([
@@ -313,6 +320,7 @@ export function App() {
                 roleType={activeAccount.roleType}
                 onAdjustStock={handleAdjustStock}
                 onCreateStockItem={handleCreateStockItem}
+                onRenameStockItem={handleRenameStockItem}
               />
             )}
             {activeTab === 'financeiro' && activeAccount.roleType === 'adm' && (

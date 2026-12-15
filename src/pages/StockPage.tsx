@@ -1,6 +1,8 @@
 import {
   ArrowUpDown,
+  Check,
   Minus,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -24,6 +26,7 @@ interface StockPageProps {
   roleType: UserRoleType;
   onAdjustStock: (id: string, delta: number, reason: string) => Promise<StockItem>;
   onCreateStockItem: (input: CreateStockItemInput) => Promise<StockItem>;
+  onRenameStockItem: (id: string, name: string) => Promise<StockItem>;
 }
 
 type StatusFilter = 'all' | 'alert' | 'ok' | 'low' | 'zero';
@@ -79,6 +82,7 @@ export function StockPage({
   roleType,
   onAdjustStock,
   onCreateStockItem,
+  onRenameStockItem,
 }: StockPageProps) {
   const isAdm = roleType === 'adm';
   const [searchQuery, setSearchQuery] = useState('');
@@ -89,6 +93,8 @@ export function StockPage({
   const [sortBy, setSortBy] = useState<SortOption>('critical');
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(stock[0]?.id ?? null);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [editingNameInput, setEditingNameInput] = useState('');
   const [isCreatingProduct, setIsCreatingProduct] = useState(false);
   const [newName, setNewName] = useState('');
   const [newSku, setNewSku] = useState('');
@@ -182,6 +188,44 @@ export function StockPage({
     () => visibleItems.find((item) => item.id === selectedItemId) ?? visibleItems[0] ?? null,
     [selectedItemId, visibleItems],
   );
+
+  useEffect(() => {
+    setIsEditingName(false);
+  }, [selectedItem?.id]);
+
+  function handleStartEditName() {
+    if (!selectedItem) return;
+    setEditingNameInput(selectedItem.name);
+    setIsEditingName(true);
+    setError(null);
+  }
+
+  async function handleSaveEditName(event?: FormEvent) {
+    event?.preventDefault();
+    if (!selectedItem) return;
+    const trimmed = editingNameInput.trim();
+    if (!trimmed) {
+      setError('O nome do produto não pode ficar vazio.');
+      return;
+    }
+    if (trimmed === selectedItem.name) {
+      setIsEditingName(false);
+      return;
+    }
+
+    setError(null);
+    setFeedback(null);
+    setIsUpdating(true);
+    try {
+      const updated = await onRenameStockItem(selectedItem.id, trimmed);
+      setIsEditingName(false);
+      setFeedback(`Nome atualizado para "${updated.name}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao renomear produto.');
+    } finally {
+      setIsUpdating(false);
+    }
+  }
 
   function handleResetFilters() {
     setSearchQuery('');
@@ -727,7 +771,59 @@ export function StockPage({
                     <Badge variant="neutral">{CATEGORY_LABELS[selectedItem.category]}</Badge>
                     <Badge variant={selectedStatus.variant}>{selectedStatus.label}</Badge>
                   </div>
-                  <CardTitle className="mt-1.5 text-xl">{selectedItem.name}</CardTitle>
+                  {isEditingName ? (
+                    <form
+                      onSubmit={handleSaveEditName}
+                      className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                    >
+                      <Input
+                        type="text"
+                        value={editingNameInput}
+                        onChange={(e) => setEditingNameInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            setIsEditingName(false);
+                          }
+                        }}
+                        aria-label="Novo nome do produto"
+                        className="h-9 max-w-xs text-sm font-bold"
+                        autoFocus
+                      />
+                      <Button
+                        type="submit"
+                        size="icon"
+                        className="h-9 w-9"
+                        disabled={isUpdating}
+                        aria-label="Salvar novo nome"
+                      >
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9"
+                        onClick={() => setIsEditingName(false)}
+                        aria-label="Cancelar edição do nome"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </form>
+                  ) : (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <CardTitle className="text-xl">{selectedItem.name}</CardTitle>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 rounded-lg text-neutral-500 hover:text-neutral-950"
+                        onClick={handleStartEditName}
+                        title="Editar nome do produto"
+                        aria-label="Editar nome do produto"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  )}
                   <p className="text-xs text-neutral-500 tabular">
                     Atualizado em {formatDateTimePtBr(selectedItem.updatedAt)}
                   </p>

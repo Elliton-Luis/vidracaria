@@ -458,6 +458,27 @@ export async function createStockItem(input: CreateStockItemInput): Promise<Stoc
   return created;
 }
 
+export async function renameStockItem(id: string, name: string): Promise<StockItem> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new DomainValidationError('O nome do produto não pode ficar vazio.');
+  }
+
+  const stock = loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
+  const index = stock.findIndex((s) => s.id === id);
+  if (index === -1) {
+    throw new DomainValidationError(`Item de estoque não encontrado: ${id}.`);
+  }
+
+  stock[index] = {
+    ...stock[index],
+    name: trimmed,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCollection(getStorageKeys().stock, stock);
+  return stock[index];
+}
+
 export async function adjustStock(
   id: string,
   delta: number,

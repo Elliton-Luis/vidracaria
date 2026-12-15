@@ -12,6 +12,7 @@ import {
   listQuotes,
   listSales,
   listStock,
+  renameStockItem,
   resetDemoData,
   saveQuote,
   setActiveAccountContext,
@@ -193,6 +194,18 @@ describe('services/api', () => {
         minQuantity: 2,
       }),
     ).rejects.toThrow(DomainValidationError);
+  });
+
+  it('test_renameStockItem_updatesNameAndRejectsEmpty', async () => {
+    const updated = await renameStockItem('stock-acc-silicone', 'Silicone Neutro Premium');
+    expect(updated.name).toBe('Silicone Neutro Premium');
+
+    const listed = await listStock();
+    expect(listed.find((s) => s.id === 'stock-acc-silicone')?.name).toBe('Silicone Neutro Premium');
+
+    await expect(renameStockItem('stock-acc-silicone', '   ')).rejects.toThrow(
+      DomainValidationError,
+    );
   });
 
   it('test_adjustStock_whenResultNegative_throwsDomainValidationError', async () => {
