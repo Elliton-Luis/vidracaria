@@ -16,6 +16,7 @@ import {
   QuoteStatus,
   Sale,
   SaleItem,
+  SalePaymentEntry,
   StockItem,
 } from '../domain/types';
 
@@ -200,6 +201,7 @@ export interface CreateSaleInput {
   items: SaleItem[];
   discountCents: number;
   paymentMethod: PaymentMethod;
+  payments?: SalePaymentEntry[];
   autoDeductStock: boolean;
 }
 
@@ -251,6 +253,45 @@ export async function createSale(
   const now = new Date().toISOString();
   const totalCents = subtotalCents - input.discountCents;
 
+  let normalizedPayments: SalePaymentEntry[];
+  if (input.payments && input.payments.length > 0) {
+    if (input.payments.length > 2) {
+      throw new DomainValidationError('São permitidas no máximo 2 formas de pagamento.');
+    }
+    let paymentSum = 0;
+    normalizedPayments = input.payments.map((entry) => {
+      if (!Number.isInteger(entry.amountCents) || entry.amountCents <= 0) {
+        throw new DomainValidationError('Cada forma de pagamento deve ter valor maior que zero.');
+      }
+      if (entry.method === 'cartao_credito' && entry.installments !== undefined) {
+        if (!Number.isInteger(entry.installments) || entry.installments < 1 || entry.installments > 12) {
+          throw new DomainValidationError('Número de parcelas deve estar entre 1 e 12.');
+        }
+      }
+      paymentSum += entry.amountCents;
+      return {
+        method: entry.method,
+        amountCents: entry.amountCents,
+        installments:
+          entry.method === 'cartao_credito' ? (entry.installments ?? 1) : undefined,
+      };
+    });
+
+    if (paymentSum !== totalCents) {
+      throw new DomainValidationError(
+        'A soma das formas de pagamento deve ser igual ao total da venda.',
+      );
+    }
+  } else {
+    normalizedPayments = [
+      {
+        method: input.paymentMethod,
+        amountCents: totalCents,
+        installments: input.paymentMethod === 'cartao_credito' ? 1 : undefined,
+      },
+    ];
+  }
+
   const sale: Sale = {
     id: generateId('sale'),
     code: formatSequentialCode(
@@ -262,7 +303,8 @@ export async function createSale(
     items: structuredClone(input.items),
     discountCents: input.discountCents,
     totalCents,
-    paymentMethod: input.paymentMethod,
+    paymentMethod: normalizedPayments[0].method,
+    payments: normalizedPayments,
     autoDeductStock: input.autoDeductStock,
     createdAt: now,
   };

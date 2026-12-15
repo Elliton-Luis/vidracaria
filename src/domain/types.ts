@@ -79,6 +79,12 @@ export interface Quote {
 
 export type PaymentMethod = 'dinheiro' | 'pix' | 'cartao_debito' | 'cartao_credito';
 
+export interface SalePaymentEntry {
+  method: PaymentMethod;
+  amountCents: number;
+  installments?: number;
+}
+
 export interface SaleItem {
   description: string;
   quantity: number;
@@ -97,6 +103,7 @@ export interface Sale {
   discountCents: number;
   totalCents: number;
   paymentMethod: PaymentMethod;
+  payments?: SalePaymentEntry[];
   autoDeductStock: boolean;
   createdAt: string;
 }

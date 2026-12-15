@@ -1,9 +1,11 @@
 import {
   AlertTriangle,
   Check,
+  CreditCard,
   Plus,
   Receipt,
   ShoppingCart,
+  Split,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -18,7 +20,15 @@ import {
   parseBrlInputToCents,
 } from '../domain/formatters';
 import { buildSaleItemsFromQuote } from '../domain/quoteCalculator';
-import { Catalog, PaymentMethod, Quote, Sale, SaleItem, StockItem } from '../domain/types';
+import {
+  Catalog,
+  PaymentMethod,
+  Quote,
+  Sale,
+  SaleItem,
+  SalePaymentEntry,
+  StockItem,
+} from '../domain/types';
 import { cn } from '../lib/cn';
 import { CreateSaleInput } from '../services/api';
 
@@ -47,6 +57,23 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cartao_credito: 'Cartão de Crédito',
 };
 
+const INSTALLMENT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+function formatCentsForInput(cents: number): string {
+  return (Math.max(0, cents) / 100).toFixed(2).replace('.', ',');
+}
+
+function formatPaymentSummaryBadge(sale: Sale): string {
+  if (sale.payments && sale.payments.length > 1) {
+    return '2 formas';
+  }
+  const first = sale.payments?.[0];
+  if (first && first.method === 'cartao_credito' && first.installments && first.installments > 1) {
+    return `Crédito ${first.installments}x`;
+  }
+  return PAYMENT_LABELS[sale.paymentMethod];
+}
+
 export function PosPage({
   catalog,
   quotes,
@@ -63,7 +90,15 @@ export function PosPage({
   const [customerName, setCustomerName] = useState('');
   const [items, setItems] = useState<SaleItem[]>([]);
   const [discountInput, setDiscountInput] = useState('0,00');
+
+  // Single vs Dual payment state
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('pix');
+  const [installments1, setInstallments1] = useState(1);
+  const [firstPaymentInput, setFirstPaymentInput] = useState('');
+  const [secondPaymentMethod, setSecondPaymentMethod] = useState<PaymentMethod>('cartao_credito');
+  const [installments2, setInstallments2] = useState(3);
+
   const [autoDeductStock, setAutoDeductStock] = useState(true);
 
   const [directDescription, setDirectDescription] = useState('');
@@ -93,7 +128,7 @@ export function PosPage({
     setQuoteId(initialDraft.quoteId);
     setCustomerName(initialDraft.customerName);
     setItems(initialDraft.items);
-    setDiscountInput((initialDraft.discountCents / 100).toFixed(2).replace('.', ','));
+    setDiscountInput(formatCentsForInput(initialDraft.discountCents));
     setError(null);
     setSuccessMsg(null);
     setLowStockAlerts([]);
@@ -119,6 +154,31 @@ export function PosPage({
   const totalCents =
     discountCents >= 0 ? Math.max(0, subtotalCents - discountCents) : subtotalCents;
 
+  // Split payment amounts
+  const firstAmountCents = useMemo(() => {
+    if (!isSplitPayment) return totalCents;
+    const parsed = parseBrlInputToCents(firstPaymentInput);
+    return parsed > 0 ? parsed : 0;
+  }, [firstPaymentInput, isSplitPayment, totalCents]);
+
+  const secondAmountCents = useMemo(() => {
+    if (!isSplitPayment) return 0;
+    return totalCents - firstAmountCents;
+  }, [firstAmountCents, isSplitPayment, totalCents]);
+
+  function handleEnableSplitPayment(enable: boolean) {
+    setIsSplitPayment(enable);
+    if (enable && totalCents > 0) {
+      const half = Math.round(totalCents / 2);
+      setFirstPaymentInput(formatCentsForInput(half));
+    }
+  }
+
+  function handleSplitHalf() {
+    if (totalCents <= 0) return;
+    setFirstPaymentInput(formatCentsForInput(Math.round(totalCents / 2)));
+  }
+
   function handleLoadQuote(selectedId: string) {
     setError(null);
     if (!selectedId) {
@@ -131,7 +191,10 @@ export function PosPage({
     setQuoteId(found.id);
     setCustomerName(found.customerName);
     setItems(buildSaleItemsFromQuote(found, catalog));
-    setDiscountInput((found.discountCents / 100).toFixed(2).replace('.', ','));
+    setDiscountInput(formatCentsForInput(found.discountCents));
+    if (isSplitPayment) {
+      setFirstPaymentInput(formatCentsForInput(Math.round(found.totalCents / 2)));
+    }
   }
 
   function handleAddDirectItem() {
@@ -190,6 +253,36 @@ export function PosPage({
       return;
     }
 
+    let payments: SalePaymentEntry[];
+    if (isSplitPayment) {
+      if (firstAmountCents <= 0 || secondAmountCents <= 0) {
+        setError(
+          'Nas duas formas de pagamento, ambos os valores devem ser maiores que zero e somar o total da venda.',
+        );
+        return;
+      }
+      payments = [
+        {
+          method: paymentMethod,
+          amountCents: firstAmountCents,
+          installments: paymentMethod === 'cartao_credito' ? installments1 : undefined,
+        },
+        {
+          method: secondPaymentMethod,
+          amountCents: secondAmountCents,
+          installments: secondPaymentMethod === 'cartao_credito' ? installments2 : undefined,
+        },
+      ];
+    } else {
+      payments = [
+        {
+          method: paymentMethod,
+          amountCents: totalCents,
+          installments: paymentMethod === 'cartao_credito' ? installments1 : undefined,
+        },
+      ];
+    }
+
     setIsSubmitting(true);
     try {
       const result = await onCreateSale({
@@ -198,6 +291,7 @@ export function PosPage({
         items,
         discountCents,
         paymentMethod,
+        payments,
         autoDeductStock,
       });
       setSuccessMsg(
@@ -209,6 +303,10 @@ export function PosPage({
       setCustomerName('');
       setItems([]);
       setDiscountInput('0,00');
+      setFirstPaymentInput('');
+      setIsSplitPayment(false);
+      setInstallments1(1);
+      setInstallments2(3);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao finalizar venda.');
     } finally {
@@ -302,8 +400,8 @@ export function PosPage({
       )}
 
       {viewMode === 'caixa' ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-12 items-start">
-          <Card className="md:col-span-7" aria-label="Itens da venda">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+          <Card className="lg:col-span-6" aria-label="Itens da venda">
             <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b-2 border-neutral-100 pb-4">
               <CardTitle>Carrinho ({items.length})</CardTitle>
               <Button
@@ -318,7 +416,7 @@ export function PosPage({
 
             <CardContent className="space-y-4 pt-5">
               <div className="space-y-1.5">
-                <Label htmlFor="pos-load-quote">Carregar Orçamento</Label>
+                <Label htmlFor="pos-load-quote">Carregar Orçamento em Aberto</Label>
                 <Select
                   id="pos-load-quote"
                   value={quoteId ?? ''}
@@ -417,37 +515,25 @@ export function PosPage({
             </CardContent>
           </Card>
 
-          <Card className="md:col-span-5 border-neutral-300/90 bg-white" aria-label="Fechamento da venda">
+          <Card
+            className="lg:col-span-6 border-neutral-300/90 bg-white"
+            aria-label="Fechamento da venda"
+          >
             <CardHeader className="border-b-2 border-neutral-100 pb-4">
               <CardTitle>Fechamento</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 pt-5">
-              <div className="space-y-1.5">
-                <Label htmlFor="pos-customer">Cliente</Label>
-                <Input
-                  id="pos-customer"
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Nome do cliente ou Balcão"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="pos-payment">Pagamento</Label>
-                  <Select
-                    id="pos-payment"
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  >
-                    <option value="pix">PIX</option>
-                    <option value="dinheiro">Dinheiro</option>
-                    <option value="cartao_debito">Débito</option>
-                    <option value="cartao_credito">Crédito</option>
-                  </Select>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="pos-customer">Cliente</Label>
+                  <Input
+                    id="pos-customer"
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Nome do cliente ou Balcão"
+                  />
                 </div>
-
                 <div className="space-y-1.5">
                   <Label htmlFor="pos-discount">Desconto (R$)</Label>
                   <Input
@@ -459,6 +545,209 @@ export function PosPage({
                     onChange={(e) => setDiscountInput(e.target.value)}
                   />
                 </div>
+              </div>
+
+              {/* PAYMENT SECTION: 1 FORMA vs DUAS FORMAS DE PAGAMENTO */}
+              <div className="space-y-3 rounded-2xl border-2 border-neutral-200 bg-neutral-50/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="inline-flex items-center gap-1.5">
+                    <CreditCard className="h-3.5 w-3.5 text-neutral-600" aria-hidden="true" />
+                    <span>Pagamento</span>
+                  </Label>
+                  <div
+                    className="inline-flex rounded-xl border-2 border-neutral-200 bg-white p-0.5"
+                    role="group"
+                    aria-label="Modo de pagamento"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleEnableSplitPayment(false)}
+                      className={cn(
+                        'rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer',
+                        !isSplitPayment
+                          ? 'bg-neutral-950 text-white'
+                          : 'text-neutral-600 hover:text-neutral-950',
+                      )}
+                    >
+                      1 forma
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEnableSplitPayment(true)}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer',
+                        isSplitPayment
+                          ? 'bg-neutral-950 text-white'
+                          : 'text-neutral-600 hover:text-neutral-950',
+                      )}
+                    >
+                      <Split className="h-3 w-3" aria-hidden="true" />
+                      <span>Duas formas de pagamento</span>
+                    </button>
+                  </div>
+                </div>
+
+                {!isSplitPayment ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      className={cn(
+                        'space-y-1.5',
+                        paymentMethod !== 'cartao_credito' && 'sm:col-span-2',
+                      )}
+                    >
+                      <Label htmlFor="pos-payment">Forma de Pagamento</Label>
+                      <Select
+                        id="pos-payment"
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                      >
+                        <option value="pix">PIX</option>
+                        <option value="dinheiro">Dinheiro</option>
+                        <option value="cartao_debito">Cartão de Débito</option>
+                        <option value="cartao_credito">Cartão de Crédito</option>
+                      </Select>
+                    </div>
+
+                    {paymentMethod === 'cartao_credito' && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="pos-installments-1">Parcelas</Label>
+                        <Select
+                          id="pos-installments-1"
+                          value={installments1}
+                          onChange={(e) => setInstallments1(Number(e.target.value))}
+                        >
+                          {INSTALLMENT_OPTIONS.map((n) => (
+                            <option key={n} value={n}>
+                              {n === 1
+                                ? `1x à vista (${formatCentsToBrl(totalCents)})`
+                                : `${n}x de ${formatCentsToBrl(Math.round(totalCents / n))}`}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {/* 1ª FORMA */}
+                    <div className="rounded-xl border-2 border-neutral-200 bg-white p-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase tracking-wide text-neutral-700">
+                          1ª Forma de Pagamento
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleSplitHalf}
+                          className="text-[11px] font-bold text-neutral-600 underline hover:text-neutral-950 cursor-pointer"
+                        >
+                          Dividir 50% / 50%
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <Label htmlFor="pos-payment-1">Forma</Label>
+                          <Select
+                            id="pos-payment-1"
+                            value={paymentMethod}
+                            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                          >
+                            <option value="pix">PIX</option>
+                            <option value="dinheiro">Dinheiro</option>
+                            <option value="cartao_debito">Cartão de Débito</option>
+                            <option value="cartao_credito">Cartão de Crédito</option>
+                          </Select>
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="pos-amount-1">Valor (R$)</Label>
+                          <Input
+                            id="pos-amount-1"
+                            type="text"
+                            inputMode="decimal"
+                            className="tabular"
+                            placeholder="0,00"
+                            value={firstPaymentInput}
+                            onChange={(e) => setFirstPaymentInput(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      {paymentMethod === 'cartao_credito' && (
+                        <div className="space-y-1">
+                          <Label htmlFor="pos-split-installments-1">Parcelas (1ª forma)</Label>
+                          <Select
+                            id="pos-split-installments-1"
+                            value={installments1}
+                            onChange={(e) => setInstallments1(Number(e.target.value))}
+                          >
+                            {INSTALLMENT_OPTIONS.map((n) => (
+                              <option key={n} value={n}>
+                                {n === 1
+                                  ? `1x à vista (${formatCentsToBrl(firstAmountCents)})`
+                                  : `${n}x de ${formatCentsToBrl(Math.round(firstAmountCents / n))}`}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 2ª FORMA */}
+                    <div className="rounded-xl border-2 border-neutral-200 bg-white p-3 space-y-2.5">
+                      <span className="block text-xs font-bold uppercase tracking-wide text-neutral-700">
+                        2ª Forma de Pagamento (Restante)
+                      </span>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="space-y-1">
+                          <Label htmlFor="pos-payment-2">Forma</Label>
+                          <Select
+                            id="pos-payment-2"
+                            value={secondPaymentMethod}
+                            onChange={(e) =>
+                              setSecondPaymentMethod(e.target.value as PaymentMethod)
+                            }
+                          >
+                            <option value="cartao_credito">Cartão de Crédito</option>
+                            <option value="pix">PIX</option>
+                            <option value="dinheiro">Dinheiro</option>
+                            <option value="cartao_debito">Cartão de Débito</option>
+                          </Select>
+                        </div>
+                        <div className="space-y-1">
+                          <Label>Valor Restante</Label>
+                          <div
+                            className={cn(
+                              'flex h-10 items-center rounded-xl border-2 px-3 text-sm font-extrabold tabular',
+                              secondAmountCents > 0
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                                : 'border-red-200 bg-red-50 text-red-700',
+                            )}
+                          >
+                            {formatCentsToBrl(secondAmountCents)}
+                          </div>
+                        </div>
+                      </div>
+                      {secondPaymentMethod === 'cartao_credito' && (
+                        <div className="space-y-1">
+                          <Label htmlFor="pos-split-installments-2">Parcelas (2ª forma)</Label>
+                          <Select
+                            id="pos-split-installments-2"
+                            value={installments2}
+                            onChange={(e) => setInstallments2(Number(e.target.value))}
+                          >
+                            {INSTALLMENT_OPTIONS.map((n) => (
+                              <option key={n} value={n}>
+                                {n === 1
+                                  ? `1x à vista (${formatCentsToBrl(Math.max(0, secondAmountCents))})`
+                                  : `${n}x de ${formatCentsToBrl(
+                                      Math.round(Math.max(0, secondAmountCents) / n),
+                                    )}`}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <label className="inline-flex items-center gap-2.5 text-sm font-medium text-neutral-800 cursor-pointer">
@@ -540,7 +829,7 @@ export function PosPage({
                       <span className="font-mono text-xs font-bold text-neutral-500">
                         {sale.code}
                       </span>
-                      <Badge variant="neutral">{PAYMENT_LABELS[sale.paymentMethod]}</Badge>
+                      <Badge variant="neutral">{formatPaymentSummaryBadge(sale)}</Badge>
                     </div>
                     <div className="mt-1 truncate text-sm font-bold text-neutral-950">
                       {sale.customerName}
@@ -561,11 +850,11 @@ export function PosPage({
             <Card className="lg:col-span-7 lg:sticky lg:top-24 border-neutral-300/90">
               <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 border-b-2 border-neutral-100 pb-4">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-bold text-neutral-500">
                       {selectedSale.code}
                     </span>
-                    <Badge variant="success">{PAYMENT_LABELS[selectedSale.paymentMethod]}</Badge>
+                    <Badge variant="success">{formatPaymentSummaryBadge(selectedSale)}</Badge>
                     {selectedSale.autoDeductStock && (
                       <Badge variant="info">Estoque baixado</Badge>
                     )}
@@ -586,6 +875,45 @@ export function PosPage({
               </CardHeader>
 
               <CardContent className="space-y-4 pt-5">
+                {/* PAYMENT BREAKDOWN */}
+                <div className="space-y-2">
+                  <Label>
+                    {selectedSale.payments && selectedSale.payments.length > 1
+                      ? 'Formas de Pagamento'
+                      : 'Pagamento'}
+                  </Label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      selectedSale.payments ?? [
+                        { method: selectedSale.paymentMethod, amountCents: selectedSale.totalCents },
+                      ]
+                    ).map((pay, idx) => (
+                      <div
+                        key={`${pay.method}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-xl border-2 border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5"
+                      >
+                        <div>
+                          <div className="text-sm font-bold text-neutral-950">
+                            {PAYMENT_LABELS[pay.method]}
+                          </div>
+                          {pay.method === 'cartao_credito' && pay.installments && (
+                            <div className="text-xs text-neutral-500 tabular">
+                              {pay.installments === 1
+                                ? 'À vista (1x)'
+                                : `${pay.installments}x de ${formatCentsToBrl(
+                                    Math.round(pay.amountCents / pay.installments),
+                                  )}`}
+                            </div>
+                          )}
+                        </div>
+                        <span className="text-sm font-extrabold text-neutral-950 tabular">
+                          {formatCentsToBrl(pay.amountCents)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <Label>Itens da Venda ({selectedSale.items.length})</Label>
                   {selectedSale.items.map((item, idx) => (

@@ -160,6 +160,61 @@ describe('services/api', () => {
     );
   });
 
+  it('test_createSale_withTwoPaymentsAndCreditInstallments_persistsPaymentBreakdown', async () => {
+    const { sale } = await createSale({
+      customerName: 'Habitar Construtora',
+      items: [
+        {
+          description: 'Box Temperado 8mm',
+          quantity: 1,
+          unitPriceCents: 150_000,
+          totalCents: 150_000,
+        },
+      ],
+      discountCents: 0,
+      paymentMethod: 'pix',
+      payments: [
+        { method: 'pix', amountCents: 50_000 },
+        { method: 'cartao_credito', amountCents: 100_000, installments: 5 },
+      ],
+      autoDeductStock: false,
+    });
+
+    expect(sale.payments).toHaveLength(2);
+    expect(sale.payments?.[0]).toEqual({
+      method: 'pix',
+      amountCents: 50_000,
+      installments: undefined,
+    });
+    expect(sale.payments?.[1]).toEqual({
+      method: 'cartao_credito',
+      amountCents: 100_000,
+      installments: 5,
+    });
+
+    // Soma diferente do total deve falhar
+    await expect(
+      createSale({
+        customerName: 'Habitar Construtora',
+        items: [
+          {
+            description: 'Box Temperado 8mm',
+            quantity: 1,
+            unitPriceCents: 100_000,
+            totalCents: 100_000,
+          },
+        ],
+        discountCents: 0,
+        paymentMethod: 'pix',
+        payments: [
+          { method: 'pix', amountCents: 40_000 },
+          { method: 'cartao_credito', amountCents: 40_000, installments: 2 },
+        ],
+        autoDeductStock: false,
+      }),
+    ).rejects.toThrow(DomainValidationError);
+  });
+
   it('test_resetDemoData_whenModified_restoresInitialSeed', async () => {
     await addCashFlowEntry({
       type: 'saida',
