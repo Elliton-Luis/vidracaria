@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccountModal } from './components/AccountModal';
 import { AppHeader, AppTab } from './components/AppHeader';
 import { DemoBanner } from './components/DemoBanner';
 import { buildSaleItemsFromQuote } from './domain/quoteCalculator';
@@ -15,6 +16,13 @@ import { FinancialPage } from './pages/FinancialPage';
 import { PosDraft, PosPage } from './pages/PosPage';
 import { QuotePage } from './pages/QuotePage';
 import { StockPage } from './pages/StockPage';
+import {
+  BRAND_ACCENT_COLORS,
+  CompanyAccount,
+  loadAccountState,
+  resetAccountState,
+  saveAccountState,
+} from './services/accountStore';
 import {
   addCashFlowEntry,
   adjustStock,
@@ -46,6 +54,19 @@ export function App() {
   });
   const [posDraft, setPosDraft] = useState<PosDraft | null>(null);
   const [isResetting, setIsResetting] = useState(false);
+  const [accountState, setAccountState] = useState(() => loadAccountState());
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+
+  const activeAccount = useMemo(
+    () =>
+      accountState.accounts.find((acc) => acc.id === accountState.activeAccountId) ??
+      accountState.accounts[0],
+    [accountState],
+  );
+
+  useEffect(() => {
+    document.title = `${activeAccount.companyName} — Sistema Comercial`;
+  }, [activeAccount.companyName]);
 
   const loadAllData = useCallback(async () => {
     const [
@@ -85,11 +106,51 @@ export function App() {
     setIsResetting(true);
     try {
       await resetDemoData();
+      setAccountState(resetAccountState());
       setPosDraft(null);
       await loadAllData();
     } finally {
       setIsResetting(false);
     }
+  }
+
+  function handleSwitchAccount(accountId: string) {
+    setAccountState((prev) => {
+      const next = { ...prev, activeAccountId: accountId };
+      saveAccountState(next);
+      return next;
+    });
+  }
+
+  function handleUpdateAccount(updated: CompanyAccount) {
+    setAccountState((prev) => {
+      const next = {
+        ...prev,
+        accounts: prev.accounts.map((acc) => (acc.id === updated.id ? updated : acc)),
+      };
+      saveAccountState(next);
+      return next;
+    });
+  }
+
+  function handleCreateAccount(input: { companyName: string; userName: string; userRole: string }) {
+    const newAccount: CompanyAccount = {
+      id: `acc-${Date.now()}`,
+      companyName: input.companyName,
+      subtitle: 'Sistema Comercial & Orçamentos',
+      userName: input.userName,
+      userRole: input.userRole,
+      accentColor:
+        BRAND_ACCENT_COLORS[accountState.accounts.length % BRAND_ACCENT_COLORS.length].value,
+    };
+    setAccountState((prev) => {
+      const next = {
+        activeAccountId: newAccount.id,
+        accounts: [...prev.accounts, newAccount],
+      };
+      saveAccountState(next);
+      return next;
+    });
   }
 
   async function handleSaveQuote(input: SaveQuoteInput): Promise<Quote> {
@@ -147,7 +208,18 @@ export function App() {
       <AppHeader
         activeTab={activeTab}
         lowStockCount={lowStockCount}
+        activeAccount={activeAccount}
         onSelectTab={setActiveTab}
+        onOpenAccountModal={() => setIsAccountModalOpen(true)}
+      />
+      <AccountModal
+        isOpen={isAccountModalOpen}
+        accounts={accountState.accounts}
+        activeAccount={activeAccount}
+        onClose={() => setIsAccountModalOpen(false)}
+        onSwitchAccount={handleSwitchAccount}
+        onUpdateAccount={handleUpdateAccount}
+        onCreateAccount={handleCreateAccount}
       />
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
         {!catalog ? (
