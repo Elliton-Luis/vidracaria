@@ -99,11 +99,9 @@ export function FinancialPage({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">Financeiro</h2>
-          <p className="text-sm text-neutral-600">
-            Selecione um lançamento à esquerda ou clique em Novo Lançamento.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xl font-extrabold tracking-tight text-neutral-950">Financeiro</h2>
+          <Badge variant="neutral">{cashFlow.length} lançamentos</Badge>
         </div>
 
         <Button

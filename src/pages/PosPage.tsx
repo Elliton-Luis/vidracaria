@@ -354,11 +354,9 @@ export function PosPage({
     <div className="space-y-6">
       {/* CLEAN TOP BAR WITH VIEW SWITCHER */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">PDV</h2>
-          <p className="text-sm text-neutral-600">
-            Feche vendas no caixa ou consulte o histórico recente.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xl font-extrabold tracking-tight text-neutral-950">PDV</h2>
+          <Badge variant="neutral">{sales.length} vendas</Badge>
         </div>
 
         <div className="inline-flex rounded-2xl border-2 border-neutral-200 bg-white p-1 shadow-xs">

@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -15,8 +16,13 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input, Label, Select } from '../components/ui/input';
-import { formatDateTimePtBr } from '../domain/formatters';
-import { StockCategory, StockItem } from '../domain/types';
+import {
+  formatCentsToBrl,
+  formatDateTimePtBr,
+  parseBrlInputToCents,
+} from '../domain/formatters';
+import { calculatePricePerM2FromSheet } from '../domain/quoteCalculator';
+import { GlassThicknessMm, StockCategory, StockItem } from '../domain/types';
 import { cn } from '../lib/cn';
 import { UserRoleType } from '../services/accountStore';
 import { CreateStockItemInput } from '../services/api';
@@ -27,6 +33,7 @@ interface StockPageProps {
   onAdjustStock: (id: string, delta: number, reason: string) => Promise<StockItem>;
   onCreateStockItem: (input: CreateStockItemInput) => Promise<StockItem>;
   onRenameStockItem: (id: string, name: string) => Promise<StockItem>;
+  onDeleteStockItem: (id: string) => Promise<void>;
 }
 
 type StatusFilter = 'all' | 'alert' | 'ok' | 'low' | 'zero';
@@ -83,6 +90,7 @@ export function StockPage({
   onAdjustStock,
   onCreateStockItem,
   onRenameStockItem,
+  onDeleteStockItem,
 }: StockPageProps) {
   const isAdm = roleType === 'adm';
   const [searchQuery, setSearchQuery] = useState('');
@@ -102,6 +110,8 @@ export function StockPage({
   const [newUnit, setNewUnit] = useState<StockItem['unit']>('m2');
   const [newQtyInput, setNewQtyInput] = useState('12');
   const [newMinQtyInput, setNewMinQtyInput] = useState('6');
+  const [newThicknessMm, setNewThicknessMm] = useState<GlassThicknessMm>(8);
+  const [newPriceInput, setNewPriceInput] = useState('');
 
   const [adjustDirection, setAdjustDirection] = useState<'entrada' | 'saida'>('entrada');
   const [deltaInput, setDeltaInput] = useState('1');
@@ -253,6 +263,7 @@ export function StockPage({
 
     const quantity = Number(newQtyInput.replace(',', '.'));
     const minQuantity = Number(newMinQtyInput.replace(',', '.'));
+    const priceCents = newPriceInput.trim() ? parseBrlInputToCents(newPriceInput) : 0;
 
     if (!newName.trim()) {
       setError('Informe o nome do produto.');
@@ -266,6 +277,10 @@ export function StockPage({
       setError('Informe um estoque mínimo válido (maior ou igual a zero).');
       return;
     }
+    if (priceCents < 0) {
+      setError('Informe um preço válido.');
+      return;
+    }
 
     setIsUpdating(true);
     try {
@@ -276,16 +291,38 @@ export function StockPage({
         unit: newUnit,
         quantity,
         minQuantity,
+        thicknessMm: newCategory === 'chapa' ? newThicknessMm : undefined,
+        sheetPriceCents: newCategory === 'chapa' && priceCents > 0 ? priceCents : undefined,
+        unitPriceCents: newCategory !== 'chapa' && priceCents > 0 ? priceCents : undefined,
       });
       setNewName('');
       setNewSku('');
+      setNewPriceInput('');
       setNewQtyInput(newCategory === 'chapa' ? '12' : '10');
       setNewMinQtyInput(newCategory === 'chapa' ? '6' : '3');
       setIsCreatingProduct(false);
       setSelectedItemId(created.id);
-      setFeedback(`Produto "${created.name}" (${created.sku}) cadastrado no estoque.`);
+      setFeedback(
+        `Produto "${created.name}" (${created.sku}) cadastrado${
+          priceCents > 0 ? ' e disponível no Orçamento/PDV.' : ' no estoque.'
+        }`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao cadastrar produto.');
+    } finally {
+      setIsUpdating(false);
+    }
+  }
+
+  async function handleDeleteSelected(item: StockItem) {
+    setError(null);
+    setFeedback(null);
+    setIsUpdating(true);
+    try {
+      await onDeleteStockItem(item.id);
+      setFeedback(`Produto "${item.name}" removido do estoque.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao excluir produto.');
     } finally {
       setIsUpdating(false);
     }
@@ -355,11 +392,10 @@ export function StockPage({
     <div className="space-y-5">
       {/* CLEAN TOP BAR: TITLE + SEARCH + FILTERS TOGGLE */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">Estoque</h2>
-          <p className="text-sm text-neutral-600">
-            Selecione um item à esquerda para visualizar saldo e fazer ajustes.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xl font-extrabold tracking-tight text-neutral-950">Estoque</h2>
+          <Badge variant="neutral">{counts.total} itens</Badge>
+          {counts.alert > 0 && <Badge variant="warning">{counts.alert} em alerta</Badge>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -581,16 +617,30 @@ export function StockPage({
       {visibleItems.length === 0 && !isCreatingProduct ? (
         <Card className="p-8 text-center space-y-3">
           <p className="text-sm font-medium text-neutral-600">
-            Nenhum item encontrado com os filtros aplicados.
+            {stock.length === 0
+              ? 'Nenhum produto cadastrado no estoque desta conta.'
+              : 'Nenhum item encontrado com os filtros aplicados.'}
           </p>
-          {hasActiveFilters && (
-            <div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {hasActiveFilters && (
               <Button variant="outline" size="sm" onClick={handleResetFilters}>
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Limpar filtros</span>
               </Button>
-            </div>
-          )}
+            )}
+            {isAdm && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setError(null);
+                  setIsCreatingProduct(true);
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Cadastrar Primeiro Produto</span>
+              </Button>
+            )}
+          </div>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
@@ -725,9 +775,9 @@ export function StockPage({
                       />
                     </div>
 
-                    <div className="space-y-1.5 sm:col-span-2">
+                    <div className="space-y-1.5">
                       <Label htmlFor="new-stock-min">
-                        Estoque Mínimo para Alerta ({UNIT_LABELS[newUnit]})
+                        Estoque Mínimo ({UNIT_LABELS[newUnit]})
                       </Label>
                       <Input
                         id="new-stock-min"
@@ -739,11 +789,52 @@ export function StockPage({
                         placeholder="Ex: 6"
                         required
                       />
-                      {newCategory === 'chapa' && newUnit === 'm2' && (
-                        <p className="text-xs text-neutral-500">
-                          Dica: cada chapa padrão tem <strong>6 m²</strong> (ex: 12 m² = 2 chapas).
-                        </p>
-                      )}
+                    </div>
+
+                    {newCategory === 'chapa' && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="new-stock-thickness">Espessura (mm)</Label>
+                        <Select
+                          id="new-stock-thickness"
+                          value={newThicknessMm}
+                          onChange={(e) =>
+                            setNewThicknessMm(Number(e.target.value) as GlassThicknessMm)
+                          }
+                        >
+                          <option value={4}>4 mm</option>
+                          <option value={6}>6 mm</option>
+                          <option value={8}>8 mm</option>
+                          <option value={10}>10 mm</option>
+                          <option value={12}>12 mm</option>
+                        </Select>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="new-stock-price">
+                        {newCategory === 'chapa'
+                          ? 'Valor da Chapa de 6 m² (R$ — opcional, integra no Orçamento)'
+                          : `Preço Unitário por ${UNIT_LABELS[newUnit]} (R$ — opcional, integra no Orçamento/PDV)`}
+                      </Label>
+                      <Input
+                        id="new-stock-price"
+                        type="text"
+                        inputMode="decimal"
+                        className="tabular"
+                        value={newPriceInput}
+                        onChange={(e) => setNewPriceInput(e.target.value)}
+                        placeholder={newCategory === 'chapa' ? 'Ex: 840,00' : 'Ex: 45,00'}
+                      />
+                      {newCategory === 'chapa' &&
+                        parseBrlInputToCents(newPriceInput) > 0 && (
+                          <p className="text-xs font-semibold text-emerald-800 tabular">
+                            Preço calculado do m² (chapa × 2 ÷ 6):{' '}
+                            {formatCentsToBrl(
+                              calculatePricePerM2FromSheet(parseBrlInputToCents(newPriceInput)),
+                            )}
+                            /m²
+                          </p>
+                        )}
                     </div>
                   </div>
 
@@ -823,6 +914,20 @@ export function StockPage({
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Editar</span>
                       </Button>
+                      {isAdm && (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          className="h-7 rounded-lg px-2 text-xs"
+                          disabled={isUpdating}
+                          onClick={() => handleDeleteSelected(selectedItem)}
+                          title="Excluir produto do estoque"
+                          aria-label="Excluir produto do estoque"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Excluir</span>
+                        </Button>
+                      )}
                     </div>
                   )}
                   <p className="text-xs text-neutral-500 tabular">

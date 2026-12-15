@@ -374,11 +374,9 @@ export function QuotePage({
     <div className="space-y-6">
       {/* CLEAN TOP BAR WITH VIEW SWITCHER */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-neutral-950">Orçamentos</h2>
-          <p className="text-sm text-neutral-600">
-            Simule novos itens ou consulte orçamentos salvos em até 2 cliques.
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-xl font-extrabold tracking-tight text-neutral-950">Orçamentos</h2>
+          <Badge variant="neutral">{quotes.length} salvos</Badge>
         </div>
 
         <div className="inline-flex rounded-2xl border-2 border-neutral-200 bg-white p-1 shadow-xs">

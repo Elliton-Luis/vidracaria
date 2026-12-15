@@ -6,6 +6,7 @@ import {
   adjustStock,
   createSale,
   createStockItem,
+  deleteStockItem,
   getCatalog,
   getFinancialSummary,
   listCashFlow,
@@ -194,6 +195,27 @@ describe('services/api', () => {
         minQuantity: 2,
       }),
     ).rejects.toThrow(DomainValidationError);
+  });
+
+  it('test_createStockItem_withPrice_syncsWithCatalogAndSupportsDelete', async () => {
+    const created = await createStockItem({
+      name: 'Temperado Bronze 8mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 12,
+      minQuantity: 6,
+      thicknessMm: 8,
+      sheetPriceCents: 84_000, // 840 * 2 / 6 = R$ 280,00/m²
+    });
+
+    const catalogAfterCreate = await getCatalog();
+    const addedGlass = catalogAfterCreate.glasses.find((g) => g.stockItemId === created.id);
+    expect(addedGlass).toBeDefined();
+    expect(addedGlass?.pricePerM2Cents).toBe(28_000);
+
+    await deleteStockItem(created.id);
+    const stockAfterDelete = await listStock();
+    expect(stockAfterDelete.some((s) => s.id === created.id)).toBe(false);
   });
 
   it('test_renameStockItem_updatesNameAndRejectsEmpty', async () => {

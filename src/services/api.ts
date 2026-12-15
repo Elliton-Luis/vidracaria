@@ -1,11 +1,12 @@
 import { createTenantSeed } from '../data/demoSeed';
 import { AccountSeedMode } from './accountStore';
-import { calculateQuote } from '../domain/quoteCalculator';
+import { calculatePricePerM2FromSheet, calculateQuote } from '../domain/quoteCalculator';
 import {
   CashFlowEntry,
   Catalog,
   DomainValidationError,
   FinancialSummary,
+  GlassThicknessMm,
   PaymentMethod,
   Quote,
   QuoteStatus,
@@ -119,8 +120,54 @@ function formatSequentialCode(prefix: string, existingCodes: string[]): string {
   return `${prefix}-${String(maxNumber + 1).padStart(4, '0')}`;
 }
 
+function buildEffectiveCatalog(): Catalog {
+  const base = structuredClone(getCatalogSeed());
+  const stock = loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
+
+  const existingGlassStockIds = new Set(
+    base.glasses.map((g) => g.stockItemId).filter(Boolean),
+  );
+  const existingHwStockIds = new Set(
+    base.hardware.map((h) => h.stockItemId).filter(Boolean),
+  );
+
+  for (const item of stock) {
+    if (
+      item.category === 'chapa' &&
+      item.sheetPriceCents &&
+      item.sheetPriceCents > 0 &&
+      !existingGlassStockIds.has(item.id)
+    ) {
+      base.glasses.push({
+        id: `glass-custom-${item.id}`,
+        name: item.name,
+        thicknessMm: item.thicknessMm ?? 8,
+        sheetPriceCents: item.sheetPriceCents,
+        pricePerM2Cents: calculatePricePerM2FromSheet(item.sheetPriceCents),
+        minAreaM2: 0.25,
+        stockItemId: item.id,
+      });
+    } else if (
+      item.category !== 'chapa' &&
+      item.unitPriceCents &&
+      item.unitPriceCents > 0 &&
+      !existingHwStockIds.has(item.id)
+    ) {
+      base.hardware.push({
+        id: `hw-custom-${item.id}`,
+        name: item.name,
+        unit: item.unit,
+        unitPriceCents: item.unitPriceCents,
+        stockItemId: item.id,
+      });
+    }
+  }
+
+  return base;
+}
+
 export async function getCatalog(): Promise<Catalog> {
-  return structuredClone(getCatalogSeed());
+  return buildEffectiveCatalog();
 }
 
 export async function listQuotes(): Promise<Quote[]> {
@@ -144,7 +191,7 @@ export async function saveQuote(input: SaveQuoteInput): Promise<Quote> {
       discountCents: input.discountCents,
       allowEmptyItems: false,
     },
-    getCatalogSeed(),
+    buildEffectiveCatalog(),
   );
 
   const quotes = loadCollection<Quote>(getStorageKeys().quotes, getQuotesSeed);
@@ -409,6 +456,9 @@ export interface CreateStockItemInput {
   unit: StockItem['unit'];
   quantity: number;
   minQuantity: number;
+  thicknessMm?: GlassThicknessMm;
+  sheetPriceCents?: number;
+  unitPriceCents?: number;
 }
 
 const SKU_PREFIX_BY_CATEGORY: Record<StockCategory, string> = {
@@ -450,12 +500,30 @@ export async function createStockItem(input: CreateStockItemInput): Promise<Stoc
     unit: input.unit,
     quantity: Number(input.quantity.toFixed(4)),
     minQuantity: Number(input.minQuantity.toFixed(4)),
+    thicknessMm: input.category === 'chapa' ? (input.thicknessMm ?? 8) : undefined,
+    sheetPriceCents:
+      input.category === 'chapa' && input.sheetPriceCents && input.sheetPriceCents > 0
+        ? input.sheetPriceCents
+        : undefined,
+    unitPriceCents:
+      input.category !== 'chapa' && input.unitPriceCents && input.unitPriceCents > 0
+        ? input.unitPriceCents
+        : undefined,
     updatedAt: new Date().toISOString(),
   };
 
   stock.unshift(created);
   saveCollection(getStorageKeys().stock, stock);
   return created;
+}
+
+export async function deleteStockItem(id: string): Promise<void> {
+  const stock = loadCollection<StockItem>(getStorageKeys().stock, getStockSeed);
+  const next = stock.filter((s) => s.id !== id);
+  if (next.length === stock.length) {
+    throw new DomainValidationError(`Item de estoque não encontrado: ${id}.`);
+  }
+  saveCollection(getStorageKeys().stock, next);
 }
 
 export async function renameStockItem(id: string, name: string): Promise<StockItem> {

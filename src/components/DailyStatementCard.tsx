@@ -1,4 +1,11 @@
-import { Calendar, Download, Image as ImageIcon, TrendingDown, TrendingUp } from 'lucide-react';
+import {
+  BarChart3,
+  Calendar,
+  Download,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatCentsToBrl } from '../domain/formatters';
 import { CashFlowEntry } from '../domain/types';
@@ -48,12 +55,13 @@ function drawRoundedRect(
   h: number,
   r: number,
 ) {
+  const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
 }
 
@@ -63,14 +71,27 @@ function renderDailyReportCanvas(params: {
   totalInCents: number;
   totalOutCents: number;
   balanceCents: number;
+  inCount: number;
+  outCount: number;
   entries: CashFlowEntry[];
 }): string {
-  const { companyName, dateLabel, totalInCents, totalOutCents, balanceCents, entries } = params;
-  const width = 960;
+  const {
+    companyName,
+    dateLabel,
+    totalInCents,
+    totalOutCents,
+    balanceCents,
+    inCount,
+    outCount,
+    entries,
+  } = params;
+
+  const width = 980;
   const rowHeight = 52;
   const visibleEntries = entries.slice(0, 14);
-  const listHeight = Math.max(1, visibleEntries.length) * rowHeight + 68;
-  const height = 370 + listHeight;
+  const listHeight = Math.max(1, visibleEntries.length) * rowHeight + 76;
+  const chartSectionHeight = 196;
+  const height = 370 + chartSectionHeight + listHeight;
   const scale = 2;
 
   const canvas = document.createElement('canvas');
@@ -81,75 +102,73 @@ function renderDailyReportCanvas(params: {
   ctx.scale(scale, scale);
 
   // Page background
-  ctx.fillStyle = '#f6f7f9';
+  ctx.fillStyle = '#f3f4f6';
   ctx.fillRect(0, 0, width, height);
 
   // Outer premium card
   const pad = 32;
-  drawRoundedRect(ctx, pad, pad, width - pad * 2, height - pad * 2, 24);
+  drawRoundedRect(ctx, pad, pad, width - pad * 2, height - pad * 2, 26);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#171717';
   ctx.stroke();
 
-  // Header band
+  // Dark executive header banner
+  drawRoundedRect(ctx, pad + 18, pad + 18, width - (pad + 18) * 2, 92, 18);
   ctx.fillStyle = '#0a0a0a';
-  ctx.font = '800 28px Inter, system-ui, sans-serif';
-  ctx.fillText(companyName, 64, 92);
-
-  ctx.fillStyle = '#525252';
-  ctx.font = '600 15px Inter, system-ui, sans-serif';
-  ctx.fillText('FECHAMENTO DIÁRIO DE CAIXA', 64, 118);
-
-  // Date pill on right
-  drawRoundedRect(ctx, width - 250, 62, 186, 48, 12);
-  ctx.fillStyle = '#f5f5f5';
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#d4d4d4';
-  ctx.stroke();
-  ctx.fillStyle = '#0a0a0a';
-  ctx.font = '700 18px ui-monospace, monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText(dateLabel, width - 157, 92);
-  ctx.textAlign = 'left';
 
-  // Divider
-  ctx.strokeStyle = '#e5e5e5';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(64, 142);
-  ctx.lineTo(width - 64, 142);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 26px Inter, system-ui, sans-serif';
+  ctx.fillText(companyName, 74, 92);
+
+  ctx.fillStyle = '#a3a3a3';
+  ctx.font = '600 13px Inter, system-ui, sans-serif';
+  ctx.fillText('RELATÓRIO DIÁRIO DE FLUXO DE CAIXA', 74, 118);
+
+  // Date pill inside banner
+  drawRoundedRect(ctx, width - 252, 70, 180, 48, 12);
+  ctx.fillStyle = '#262626';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#525252';
   ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 17px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(dateLabel, width - 162, 100);
+  ctx.textAlign = 'left';
 
   // 3 KPI boxes
   const cardW = (width - 128 - 32) / 3;
   const kpiY = 166;
-  const kpiH = 104;
+  const kpiH = 112;
 
   const kpis = [
     {
-      label: 'RECEBIDO (ENTRADAS)',
+      label: `RECEBIDO (${inCount} ${inCount === 1 ? 'entrada' : 'entradas'})`,
       value: formatCentsToBrl(totalInCents),
       bg: '#ecfdf5',
       border: '#6ee7b7',
       text: '#065f46',
+      labelColor: '#047857',
     },
     {
-      label: 'DESPESAS (SAÍDAS)',
+      label: `DESPESAS (${outCount} ${outCount === 1 ? 'saída' : 'saídas'})`,
       value: formatCentsToBrl(totalOutCents),
       bg: '#fef2f2',
       border: '#fca5a5',
       text: '#991b1b',
+      labelColor: '#b91c1c',
     },
     {
       label: 'SALDO DO DIA',
       value: formatCentsToBrl(balanceCents),
-      bg: '#0a0a0a',
-      border: '#0a0a0a',
+      bg: balanceCents >= 0 ? '#0a0a0a' : '#7f1d1d',
+      border: balanceCents >= 0 ? '#0a0a0a' : '#991b1b',
       text: '#ffffff',
-      subText: '#d4d4d4',
+      labelColor: '#d4d4d4',
     },
   ];
 
@@ -162,19 +181,73 @@ function renderDailyReportCanvas(params: {
     ctx.strokeStyle = kpi.border;
     ctx.stroke();
 
-    ctx.fillStyle = kpi.subText ?? '#525252';
-    ctx.font = '700 12px Inter, system-ui, sans-serif';
+    ctx.fillStyle = kpi.labelColor;
+    ctx.font = '700 11.5px Inter, system-ui, sans-serif';
     ctx.fillText(kpi.label, x + 20, kpiY + 34);
 
     ctx.fillStyle = kpi.text;
     ctx.font = '800 28px Inter, system-ui, sans-serif';
-    ctx.fillText(kpi.value, x + 20, kpiY + 76);
+    ctx.fillText(kpi.value, x + 20, kpiY + 80);
+  });
+
+  // VISUAL CHART SECTION
+  const chartY = 302;
+  drawRoundedRect(ctx, 64, chartY, width - 128, chartSectionHeight - 16, 18);
+  ctx.fillStyle = '#fafafa';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#e5e5e5';
+  ctx.stroke();
+
+  ctx.fillStyle = '#171717';
+  ctx.font = '700 13px Inter, system-ui, sans-serif';
+  ctx.fillText('GRÁFICO COMPARATIVO DO DIA', 86, chartY + 30);
+
+  const maxVal = Math.max(1, totalInCents, totalOutCents, Math.abs(balanceCents));
+  const barTrackX = 210;
+  const barTrackW = width - 410;
+  const bars = [
+    { label: 'Recebido', value: totalInCents, color: '#059669' },
+    { label: 'Despesas', value: totalOutCents, color: '#dc2626' },
+    {
+      label: 'Saldo',
+      value: Math.abs(balanceCents),
+      displayValue: balanceCents,
+      color: balanceCents >= 0 ? '#171717' : '#991b1b',
+    },
+  ];
+
+  bars.forEach((bar, idx) => {
+    const rowY = chartY + 54 + idx * 38;
+    ctx.fillStyle = '#404040';
+    ctx.font = '700 13px Inter, system-ui, sans-serif';
+    ctx.fillText(bar.label, 86, rowY + 17);
+
+    // Track
+    drawRoundedRect(ctx, barTrackX, rowY, barTrackW, 24, 8);
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fill();
+
+    // Fill bar
+    const fillW = bar.value > 0 ? Math.max(14, Math.round((bar.value / maxVal) * barTrackW)) : 0;
+    if (fillW > 0) {
+      drawRoundedRect(ctx, barTrackX, rowY, fillW, 24, 8);
+      ctx.fillStyle = bar.color;
+      ctx.fill();
+    }
+
+    // Value right
+    ctx.fillStyle = '#0a0a0a';
+    ctx.font = '800 13.5px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(formatCentsToBrl(bar.displayValue ?? bar.value), width - 86, rowY + 17);
+    ctx.textAlign = 'left';
   });
 
   // Movements header
-  const listStartY = 308;
+  const listStartY = chartY + chartSectionHeight + 12;
   ctx.fillStyle = '#0a0a0a';
-  ctx.font = '700 15px Inter, system-ui, sans-serif';
+  ctx.font = '700 14px Inter, system-ui, sans-serif';
   ctx.fillText(`MOVIMENTAÇÕES DO DIA (${entries.length})`, 64, listStartY);
 
   if (visibleEntries.length === 0) {
@@ -191,7 +264,6 @@ function renderDailyReportCanvas(params: {
       ctx.strokeStyle = '#e5e5e5';
       ctx.stroke();
 
-      // Type pill
       const isIn = entry.type === 'entrada';
       drawRoundedRect(ctx, 76, y + 9, 76, 24, 6);
       ctx.fillStyle = isIn ? '#d1fae5' : '#fee2e2';
@@ -202,14 +274,12 @@ function renderDailyReportCanvas(params: {
       ctx.fillText(isIn ? 'ENTRADA' : 'SAÍDA', 114, y + 25);
       ctx.textAlign = 'left';
 
-      // Description + category
       const descText = `${entry.category} — ${entry.description}`;
       const truncated = descText.length > 54 ? `${descText.slice(0, 51)}...` : descText;
       ctx.fillStyle = '#171717';
       ctx.font = '600 14px Inter, system-ui, sans-serif';
       ctx.fillText(truncated, 166, y + 26);
 
-      // Amount
       ctx.fillStyle = isIn ? '#065f46' : '#b91c1c';
       ctx.font = '800 15px ui-monospace, monospace';
       ctx.textAlign = 'right';
@@ -237,7 +307,6 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
   const [selectedDate, setSelectedDate] = useState<string>(
     () => availableDates[0] ?? getTodayDateKey(),
   );
-  const [showPreview, setShowPreview] = useState(true);
 
   const dayEntries = useMemo(
     () => cashFlow.filter((entry) => toLocalDateKey(entry.createdAt) === selectedDate),
@@ -247,14 +316,26 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
   const daySummary = useMemo(() => {
     let totalInCents = 0;
     let totalOutCents = 0;
+    let inCount = 0;
+    let outCount = 0;
     for (const entry of dayEntries) {
-      if (entry.type === 'entrada') totalInCents += entry.amountCents;
-      else totalOutCents += entry.amountCents;
+      if (entry.type === 'entrada') {
+        totalInCents += entry.amountCents;
+        inCount += 1;
+      } else {
+        totalOutCents += entry.amountCents;
+        outCount += 1;
+      }
     }
+    const totalVolume = totalInCents + totalOutCents;
     return {
       totalInCents,
       totalOutCents,
       balanceCents: totalInCents - totalOutCents,
+      inCount,
+      outCount,
+      inPct: totalVolume > 0 ? Math.round((totalInCents / totalVolume) * 100) : 0,
+      outPct: totalVolume > 0 ? Math.round((totalOutCents / totalVolume) * 100) : 0,
     };
   }, [dayEntries]);
 
@@ -265,29 +346,34 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
       totalInCents: daySummary.totalInCents,
       totalOutCents: daySummary.totalOutCents,
       balanceCents: daySummary.balanceCents,
+      inCount: daySummary.inCount,
+      outCount: daySummary.outCount,
       entries: dayEntries,
     });
     if (!dataUrl) return;
     const link = document.createElement('a');
     link.href = dataUrl;
-    link.download = `extrato-${selectedDate}.png`;
+    link.download = `relatorio-${selectedDate}.png`;
     link.click();
   }
 
   const formattedDate = formatDateKeyPtBr(selectedDate);
+  const maxBarValue = Math.max(
+    1,
+    daySummary.totalInCents,
+    daySummary.totalOutCents,
+    Math.abs(daySummary.balanceCents),
+  );
+  const inBarPct = Math.round((daySummary.totalInCents / maxBarValue) * 100);
+  const outBarPct = Math.round((daySummary.totalOutCents / maxBarValue) * 100);
+  const balanceBarPct = Math.round((Math.abs(daySummary.balanceCents) / maxBarValue) * 100);
 
   return (
-    <Card className="border-neutral-300/90 bg-white" aria-label="Extrato diário e imagem resumo">
+    <Card className="border-neutral-300/90 bg-white" aria-label="Relatório diário e imagem resumo">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 border-b-2 border-neutral-100 pb-4">
-        <div>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Calendar className="h-5 w-5 text-neutral-700" aria-hidden="true" />
-            <span>Ver Extrato por Data</span>
-          </CardTitle>
-          <p className="text-xs text-neutral-500">
-            Consulte todas as vendas e saídas de um dia específico e baixe uma imagem pronta para
-            compartilhar.
-          </p>
+        <div className="flex items-center gap-2">
+          <Calendar className="h-5 w-5 text-neutral-700" aria-hidden="true" />
+          <CardTitle className="text-lg">Relatório Diário por Data</CardTitle>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -299,10 +385,7 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
               id="daily-statement-date"
               type="date"
               value={selectedDate}
-              onChange={(e) => {
-                setSelectedDate(e.target.value);
-                setShowPreview(true);
-              }}
+              onChange={(e) => setSelectedDate(e.target.value)}
               className="w-44 tabular"
             />
           </div>
@@ -321,10 +404,7 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
               <button
                 key={dateKey}
                 type="button"
-                onClick={() => {
-                  setSelectedDate(dateKey);
-                  setShowPreview(true);
-                }}
+                onClick={() => setSelectedDate(dateKey)}
                 className={cn(
                   'rounded-lg border-[1.5px] px-2.5 py-1 text-xs font-semibold tabular transition-colors cursor-pointer',
                   selectedDate === dateKey
@@ -338,60 +418,160 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
           </div>
         )}
 
-        {/* VISUAL GENERATED REPORT CARD PREVIEW */}
-        {showPreview && (
-          <div className="rounded-2xl border-2 border-neutral-950 bg-white p-5 shadow-sm space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-neutral-100 pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <ImageIcon className="h-4 w-4 text-neutral-500" aria-hidden="true" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                    Resumo Diário Gerado
-                  </span>
-                </div>
-                <h4 className="mt-0.5 text-xl font-extrabold tracking-tight text-neutral-950">
-                  {companyName}
-                </h4>
-              </div>
-              <div className="rounded-xl border-2 border-neutral-200 bg-neutral-50 px-3.5 py-1.5 font-mono text-sm font-extrabold text-neutral-950 tabular">
-                {formattedDate}
-              </div>
+        {/* EXECUTIVE REPORT CARD PREVIEW */}
+        <div className="rounded-2xl border-2 border-neutral-950 bg-white overflow-hidden shadow-sm">
+          {/* Dark header banner */}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-950 px-5 py-4 text-white">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-neutral-400">
+                Fechamento Diário de Caixa
+              </span>
+              <h4 className="mt-0.5 text-xl font-extrabold tracking-tight">{companyName}</h4>
             </div>
+            <div className="rounded-xl border border-neutral-700 bg-neutral-900 px-3.5 py-1.5 font-mono text-sm font-extrabold tabular">
+              {formattedDate}
+            </div>
+          </div>
 
+          <div className="p-5 space-y-5">
+            {/* KPI VALUES */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 tabular">
-              <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/70 p-3.5">
+              <div className="rounded-2xl border-2 border-emerald-200 bg-emerald-50/75 p-4">
                 <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-emerald-800">
                   <span>Recebido</span>
                   <TrendingUp className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <div className="mt-1 text-2xl font-extrabold text-emerald-900">
+                <div className="mt-1.5 text-2xl font-extrabold text-emerald-900">
                   {formatCentsToBrl(daySummary.totalInCents)}
+                </div>
+                <div className="mt-0.5 text-[11px] font-semibold text-emerald-700">
+                  {daySummary.inCount} {daySummary.inCount === 1 ? 'entrada' : 'entradas'}
                 </div>
               </div>
 
-              <div className="rounded-xl border-2 border-red-200 bg-red-50/70 p-3.5">
+              <div className="rounded-2xl border-2 border-red-200 bg-red-50/75 p-4">
                 <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-red-800">
                   <span>Despesas</span>
                   <TrendingDown className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <div className="mt-1 text-2xl font-extrabold text-red-800">
+                <div className="mt-1.5 text-2xl font-extrabold text-red-800">
                   {formatCentsToBrl(daySummary.totalOutCents)}
+                </div>
+                <div className="mt-0.5 text-[11px] font-semibold text-red-700">
+                  {daySummary.outCount} {daySummary.outCount === 1 ? 'saída' : 'saídas'}
                 </div>
               </div>
 
-              <div className="rounded-xl border-2 border-neutral-950 bg-neutral-950 p-3.5 text-white">
-                <span className="block text-xs font-bold uppercase tracking-wide text-neutral-300">
-                  Saldo do Dia
-                </span>
-                <div className="mt-1 text-2xl font-extrabold">
+              <div
+                className={cn(
+                  'rounded-2xl border-2 p-4 text-white',
+                  daySummary.balanceCents >= 0
+                    ? 'border-neutral-950 bg-neutral-950'
+                    : 'border-red-900 bg-red-900',
+                )}
+              >
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-neutral-300">
+                  <span>Saldo do Dia</span>
+                  <Wallet className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="mt-1.5 text-2xl font-extrabold">
                   {formatCentsToBrl(daySummary.balanceCents)}
+                </div>
+                <div className="mt-0.5 text-[11px] font-semibold text-neutral-300">
+                  {daySummary.balanceCents >= 0 ? 'Resultado positivo' : 'Resultado negativo'}
                 </div>
               </div>
             </div>
 
+            {/* VISUAL COMPARISON CHART */}
+            <div className="rounded-2xl border-2 border-neutral-200 bg-neutral-50/80 p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-700">
+                  <BarChart3 className="h-4 w-4 text-neutral-600" aria-hidden="true" />
+                  <span>Gráfico Comparativo</span>
+                </div>
+                {daySummary.totalInCents + daySummary.totalOutCents > 0 && (
+                  <div className="flex items-center gap-3 text-xs font-bold tabular">
+                    <span className="text-emerald-800">Entradas {daySummary.inPct}%</span>
+                    <span className="text-red-700">Saídas {daySummary.outPct}%</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Comparative Horizontal Bars */}
+              <div className="space-y-2.5 text-xs tabular">
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-3 sm:col-span-2 font-bold text-neutral-700">
+                    Recebido
+                  </span>
+                  <div className="col-span-6 sm:col-span-7 h-5 overflow-hidden rounded-lg bg-neutral-200/80">
+                    <div
+                      className="h-full rounded-lg bg-emerald-600 transition-all duration-300"
+                      style={{ width: `${daySummary.totalInCents > 0 ? Math.max(4, inBarPct) : 0}%` }}
+                    />
+                  </div>
+                  <span className="col-span-3 text-right font-extrabold text-emerald-800">
+                    {formatCentsToBrl(daySummary.totalInCents)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-3 sm:col-span-2 font-bold text-neutral-700">
+                    Despesas
+                  </span>
+                  <div className="col-span-6 sm:col-span-7 h-5 overflow-hidden rounded-lg bg-neutral-200/80">
+                    <div
+                      className="h-full rounded-lg bg-red-600 transition-all duration-300"
+                      style={{
+                        width: `${daySummary.totalOutCents > 0 ? Math.max(4, outBarPct) : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="col-span-3 text-right font-extrabold text-red-700">
+                    {formatCentsToBrl(daySummary.totalOutCents)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-3 sm:col-span-2 font-bold text-neutral-700">Saldo</span>
+                  <div className="col-span-6 sm:col-span-7 h-5 overflow-hidden rounded-lg bg-neutral-200/80">
+                    <div
+                      className={cn(
+                        'h-full rounded-lg transition-all duration-300',
+                        daySummary.balanceCents >= 0 ? 'bg-neutral-900' : 'bg-red-800',
+                      )}
+                      style={{
+                        width: `${
+                          daySummary.balanceCents !== 0 ? Math.max(4, balanceBarPct) : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                  <span className="col-span-3 text-right font-extrabold text-neutral-950">
+                    {formatCentsToBrl(daySummary.balanceCents)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Distribution Proportion Bar */}
+              {daySummary.totalInCents + daySummary.totalOutCents > 0 && (
+                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-neutral-200">
+                  <div
+                    className="bg-emerald-600 transition-all duration-300"
+                    style={{ width: `${daySummary.inPct}%` }}
+                  />
+                  <div
+                    className="bg-red-500 transition-all duration-300"
+                    style={{ width: `${daySummary.outPct}%` }}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* MOVEMENTS LIST */}
             <div className="space-y-2">
               <div className="text-xs font-bold uppercase tracking-wider text-neutral-600">
-                Vendas e Saídas em {formattedDate} ({dayEntries.length})
+                Movimentações em {formattedDate} ({dayEntries.length})
               </div>
               {dayEntries.length === 0 ? (
                 <p className="rounded-xl border-2 border-dashed border-neutral-200 bg-neutral-50 p-4 text-center text-xs text-neutral-500">
@@ -430,7 +610,7 @@ export function DailyStatementCard({ companyName, cashFlow }: DailyStatementCard
               )}
             </div>
           </div>
-        )}
+        </div>
       </CardContent>
     </Card>
   );

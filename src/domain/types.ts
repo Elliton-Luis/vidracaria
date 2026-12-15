@@ -118,6 +118,9 @@ export interface StockItem {
   unit: 'm2' | 'un' | 'kit' | 'm';
   quantity: number;
   minQuantity: number;
+  thicknessMm?: GlassThicknessMm;
+  sheetPriceCents?: number;
+  unitPriceCents?: number;
   updatedAt: string;
 }
 

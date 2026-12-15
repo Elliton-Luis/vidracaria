@@ -32,6 +32,7 @@ import {
   CreateSaleInput,
   createStockItem,
   CreateStockItemInput,
+  deleteStockItem,
   getCatalog,
   getFinancialSummary,
   listCashFlow,
@@ -245,14 +246,25 @@ export function App() {
 
   async function handleCreateStockItem(input: CreateStockItemInput) {
     const created = await createStockItem(input);
-    setStock(await listStock());
+    const [nextStock, nextCatalog] = await Promise.all([listStock(), getCatalog()]);
+    setStock(nextStock);
+    setCatalog(nextCatalog);
     return created;
   }
 
   async function handleRenameStockItem(id: string, name: string) {
     const updated = await renameStockItem(id, name);
-    setStock(await listStock());
+    const [nextStock, nextCatalog] = await Promise.all([listStock(), getCatalog()]);
+    setStock(nextStock);
+    setCatalog(nextCatalog);
     return updated;
+  }
+
+  async function handleDeleteStockItem(id: string) {
+    await deleteStockItem(id);
+    const [nextStock, nextCatalog] = await Promise.all([listStock(), getCatalog()]);
+    setStock(nextStock);
+    setCatalog(nextCatalog);
   }
 
   async function handleAddCashFlowEntry(input: Omit<CashFlowEntry, 'id' | 'createdAt'>) {
@@ -335,6 +347,7 @@ export function App() {
                 onAdjustStock={handleAdjustStock}
                 onCreateStockItem={handleCreateStockItem}
                 onRenameStockItem={handleRenameStockItem}
+                onDeleteStockItem={handleDeleteStockItem}
               />
             )}
             {activeTab === 'financeiro' && activeAccount.roleType === 'adm' && (
