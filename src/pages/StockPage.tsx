@@ -16,10 +16,12 @@ import { Input, Label, Select } from '../components/ui/input';
 import { formatDateTimePtBr } from '../domain/formatters';
 import { StockCategory, StockItem } from '../domain/types';
 import { cn } from '../lib/cn';
+import { CreateStockItemInput } from '../services/api';
 
 interface StockPageProps {
   stock: StockItem[];
   onAdjustStock: (id: string, delta: number, reason: string) => Promise<StockItem>;
+  onCreateStockItem: (input: CreateStockItemInput) => Promise<StockItem>;
 }
 
 type StatusFilter = 'all' | 'alert' | 'ok' | 'low' | 'zero';
@@ -70,7 +72,7 @@ function getCriticalityScore(item: StockItem): number {
   return 2;
 }
 
-export function StockPage({ stock, onAdjustStock }: StockPageProps) {
+export function StockPage({ stock, onAdjustStock, onCreateStockItem }: StockPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -79,6 +81,14 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
   const [sortBy, setSortBy] = useState<SortOption>('critical');
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(stock[0]?.id ?? null);
+  const [isCreatingProduct, setIsCreatingProduct] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newSku, setNewSku] = useState('');
+  const [newCategory, setNewCategory] = useState<StockCategory>('chapa');
+  const [newUnit, setNewUnit] = useState<StockItem['unit']>('m2');
+  const [newQtyInput, setNewQtyInput] = useState('12');
+  const [newMinQtyInput, setNewMinQtyInput] = useState('6');
+
   const [adjustDirection, setAdjustDirection] = useState<'entrada' | 'saida'>('entrada');
   const [deltaInput, setDeltaInput] = useState('1');
   const [reasonInput, setReasonInput] = useState('');
@@ -171,6 +181,62 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
     setCategoryFilter('all');
     setUnitFilter('all');
     setSortBy('critical');
+  }
+
+  function handleCategoryForNewProduct(nextCategory: StockCategory) {
+    setNewCategory(nextCategory);
+    if (nextCategory === 'chapa') {
+      setNewUnit('m2');
+    } else if (nextCategory === 'ferragem') {
+      setNewUnit('un');
+    } else {
+      setNewUnit('un');
+    }
+  }
+
+  async function handleCreateProduct(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setFeedback(null);
+
+    const quantity = Number(newQtyInput.replace(',', '.'));
+    const minQuantity = Number(newMinQtyInput.replace(',', '.'));
+
+    if (!newName.trim()) {
+      setError('Informe o nome do produto.');
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity < 0) {
+      setError('Informe um saldo inicial válido (maior ou igual a zero).');
+      return;
+    }
+    if (!Number.isFinite(minQuantity) || minQuantity < 0) {
+      setError('Informe um estoque mínimo válido (maior ou igual a zero).');
+      return;
+    }
+
+    setIsUpdating(true);
+    try {
+      const created = await onCreateStockItem({
+        sku: newSku.trim() || undefined,
+        name: newName.trim(),
+        category: newCategory,
+        unit: newUnit,
+        quantity,
+        minQuantity,
+      });
+      setNewName('');
+      setNewSku('');
+      setNewQtyInput(newCategory === 'chapa' ? '12' : '10');
+      setNewMinQtyInput(newCategory === 'chapa' ? '6' : '3');
+      setIsCreatingProduct(false);
+      setSelectedItemId(created.id);
+      setFeedback(`Produto "${created.name}" (${created.sku}) cadastrado no estoque.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao cadastrar produto.');
+    } finally {
+      setIsUpdating(false);
+    }
   }
 
   async function handleQuickAdjust(item: StockItem, delta: number) {
@@ -280,6 +346,26 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
               <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-xs font-bold tabular">
                 {activeFilterCount}
               </span>
+            )}
+          </Button>
+
+          <Button
+            variant={isCreatingProduct ? 'outline' : 'default'}
+            onClick={() => {
+              setError(null);
+              setIsCreatingProduct((prev) => !prev);
+            }}
+          >
+            {isCreatingProduct ? (
+              <>
+                <X className="h-4 w-4" aria-hidden="true" />
+                <span>Fechar</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Novo Produto</span>
+              </>
             )}
           </Button>
         </div>
@@ -436,7 +522,7 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
       )}
 
       {/* MASTER-DETAIL: SELECTION BUTTONS LEFT + SELECTED ITEM DETAILS RIGHT */}
-      {visibleItems.length === 0 ? (
+      {visibleItems.length === 0 && !isCreatingProduct ? (
         <Card className="p-8 text-center space-y-3">
           <p className="text-sm font-medium text-neutral-600">
             Nenhum item encontrado com os filtros aplicados.
@@ -459,7 +545,7 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
             aria-label="Itens do estoque"
           >
             {visibleItems.map((item) => {
-              const isSelected = selectedItem?.id === item.id;
+              const isSelected = !isCreatingProduct && selectedItem?.id === item.id;
               const status = getStockStatus(item);
               return (
                 <button
@@ -467,7 +553,10 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
                   type="button"
                   role="option"
                   aria-selected={isSelected}
-                  onClick={() => setSelectedItemId(item.id)}
+                  onClick={() => {
+                    setIsCreatingProduct(false);
+                    setSelectedItemId(item.id);
+                  }}
                   className={cn(
                     'w-full flex items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left transition-all cursor-pointer',
                     isSelected
@@ -499,8 +588,123 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
             })}
           </div>
 
-          {/* RIGHT: SELECTED ITEM DETAIL + QUICK & MANUAL ADJUSTMENT */}
-          {selectedItem && selectedStatus && (
+          {/* RIGHT: CREATE NEW PRODUCT FORM OR SELECTED ITEM DETAIL */}
+          {isCreatingProduct ? (
+            <Card className="lg:col-span-7 lg:sticky lg:top-24 border-neutral-300/90">
+              <CardHeader className="border-b-2 border-neutral-100 pb-4">
+                <CardTitle className="text-xl">Cadastrar Novo Produto</CardTitle>
+                <p className="text-xs text-neutral-500">
+                  Adicione chapas, ferragens ou acessórios personalizados ao seu estoque.
+                </p>
+              </CardHeader>
+              <CardContent className="pt-5">
+                <form className="space-y-4" onSubmit={handleCreateProduct}>
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="new-stock-name">Nome / Descrição do Produto</Label>
+                      <Input
+                        id="new-stock-name"
+                        type="text"
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        placeholder="Ex: Chapa Temperado Bronze 8mm ou Roldana Dupla"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-stock-sku">Código / SKU (opcional)</Label>
+                      <Input
+                        id="new-stock-sku"
+                        type="text"
+                        value={newSku}
+                        onChange={(e) => setNewSku(e.target.value)}
+                        placeholder="Automático se vazio"
+                        className="font-mono uppercase"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-stock-category">Categoria</Label>
+                      <Select
+                        id="new-stock-category"
+                        value={newCategory}
+                        onChange={(e) =>
+                          handleCategoryForNewProduct(e.target.value as StockCategory)
+                        }
+                      >
+                        <option value="chapa">Chapa</option>
+                        <option value="ferragem">Ferragem</option>
+                        <option value="acessorio">Acessório</option>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-stock-unit">Unidade de Medida</Label>
+                      <Select
+                        id="new-stock-unit"
+                        value={newUnit}
+                        onChange={(e) => setNewUnit(e.target.value as StockItem['unit'])}
+                      >
+                        <option value="m2">Metro quadrado (m²)</option>
+                        <option value="un">Unidade (un)</option>
+                        <option value="kit">Kit (kit)</option>
+                        <option value="m">Metro linear (m)</option>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-stock-qty">
+                        Saldo Inicial ({UNIT_LABELS[newUnit]})
+                      </Label>
+                      <Input
+                        id="new-stock-qty"
+                        type="text"
+                        inputMode="decimal"
+                        className="tabular"
+                        value={newQtyInput}
+                        onChange={(e) => setNewQtyInput(e.target.value)}
+                        placeholder="Ex: 12"
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label htmlFor="new-stock-min">
+                        Estoque Mínimo para Alerta ({UNIT_LABELS[newUnit]})
+                      </Label>
+                      <Input
+                        id="new-stock-min"
+                        type="text"
+                        inputMode="decimal"
+                        className="tabular"
+                        value={newMinQtyInput}
+                        onChange={(e) => setNewMinQtyInput(e.target.value)}
+                        placeholder="Ex: 6"
+                        required
+                      />
+                      {newCategory === 'chapa' && newUnit === 'm2' && (
+                        <p className="text-xs text-neutral-500">
+                          Dica: cada chapa padrão tem <strong>6 m²</strong> (ex: 12 m² = 2 chapas).
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button variant="outline" onClick={() => setIsCreatingProduct(false)}>
+                      Cancelar
+                    </Button>
+                    <Button type="submit" disabled={isUpdating}>
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>{isUpdating ? 'Cadastrando...' : 'Cadastrar Produto'}</span>
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          ) : (
+            selectedItem && selectedStatus && (
             <Card className="lg:col-span-7 lg:sticky lg:top-24 border-neutral-300/90">
               <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 border-b-2 border-neutral-100 pb-4">
                 <div>
@@ -671,6 +875,7 @@ export function StockPage({ stock, onAdjustStock }: StockPageProps) {
                 </form>
               </CardContent>
             </Card>
+            )
           )}
         </div>
       )}

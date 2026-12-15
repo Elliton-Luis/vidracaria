@@ -166,6 +166,12 @@ export function PosPage({
     return totalCents - firstAmountCents;
   }, [firstAmountCents, isSplitPayment, totalCents]);
 
+  useEffect(() => {
+    if (isSplitPayment && totalCents > 0 && parseBrlInputToCents(firstPaymentInput) <= 0) {
+      setFirstPaymentInput(formatCentsForInput(Math.round(totalCents / 2)));
+    }
+  }, [firstPaymentInput, isSplitPayment, totalCents]);
+
   function handleEnableSplitPayment(enable: boolean) {
     setIsSplitPayment(enable);
     if (enable && totalCents > 0) {
@@ -633,7 +639,7 @@ export function PosPage({
                     <div className="rounded-xl border-2 border-neutral-200 bg-white p-3 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wide text-neutral-700">
-                          1ª Forma de Pagamento
+                          1ª Forma de Pagamento (máx. 2 métodos)
                         </span>
                         <button
                           type="button"

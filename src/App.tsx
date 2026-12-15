@@ -28,6 +28,8 @@ import {
   adjustStock,
   createSale,
   CreateSaleInput,
+  createStockItem,
+  CreateStockItemInput,
   getCatalog,
   getFinancialSummary,
   listCashFlow,
@@ -191,6 +193,12 @@ export function App() {
     return updated;
   }
 
+  async function handleCreateStockItem(input: CreateStockItemInput) {
+    const created = await createStockItem(input);
+    setStock(await listStock());
+    return created;
+  }
+
   async function handleAddCashFlowEntry(input: Omit<CashFlowEntry, 'id' | 'createdAt'>) {
     const entry = await addCashFlowEntry(input);
     const [nextCashFlow, nextSummary] = await Promise.all([
@@ -246,10 +254,15 @@ export function App() {
               />
             )}
             {activeTab === 'estoque' && (
-              <StockPage stock={stock} onAdjustStock={handleAdjustStock} />
+              <StockPage
+                stock={stock}
+                onAdjustStock={handleAdjustStock}
+                onCreateStockItem={handleCreateStockItem}
+              />
             )}
             {activeTab === 'financeiro' && (
               <FinancialPage
+                companyName={activeAccount.companyName}
                 cashFlow={cashFlow}
                 summary={summary}
                 onAddEntry={handleAddCashFlowEntry}

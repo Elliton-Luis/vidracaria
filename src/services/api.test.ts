@@ -5,6 +5,7 @@ import {
   addCashFlowEntry,
   adjustStock,
   createSale,
+  createStockItem,
   getCatalog,
   getFinancialSummary,
   listCashFlow,
@@ -152,6 +153,44 @@ describe('services/api', () => {
     const stock = await listStock();
     const silicone = stock.find((s) => s.id === 'stock-acc-silicone')!;
     expect(silicone.quantity).toBe(0);
+  });
+
+  it('test_createStockItem_whenValidOrAutoSku_persistsAndRejectsDuplicates', async () => {
+    const custom = await createStockItem({
+      sku: 'chp-tmp-08-brz',
+      name: 'Chapa Temperado Bronze 8mm',
+      category: 'chapa',
+      unit: 'm2',
+      quantity: 12,
+      minQuantity: 6,
+    });
+
+    expect(custom.sku).toBe('CHP-TMP-08-BRZ');
+    expect(custom.quantity).toBe(12);
+
+    const auto = await createStockItem({
+      name: 'Roldana Dupla Box',
+      category: 'ferragem',
+      unit: 'un',
+      quantity: 20,
+      minQuantity: 5,
+    });
+    expect(auto.sku).toMatch(/^FRG-\d{4}$/);
+
+    const listed = await listStock();
+    expect(listed.some((s) => s.id === custom.id)).toBe(true);
+    expect(listed.some((s) => s.id === auto.id)).toBe(true);
+
+    await expect(
+      createStockItem({
+        sku: 'CHP-TMP-08-BRZ',
+        name: 'Duplicado',
+        category: 'chapa',
+        unit: 'm2',
+        quantity: 6,
+        minQuantity: 2,
+      }),
+    ).rejects.toThrow(DomainValidationError);
   });
 
   it('test_adjustStock_whenResultNegative_throwsDomainValidationError', async () => {

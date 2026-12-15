@@ -17,6 +17,7 @@ import {
   Sale,
   SaleItem,
   SalePaymentEntry,
+  StockCategory,
   StockItem,
 } from '../domain/types';
 
@@ -377,6 +378,62 @@ export async function createSale(
 
 export async function listStock(): Promise<StockItem[]> {
   return loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+}
+
+export interface CreateStockItemInput {
+  sku?: string;
+  name: string;
+  category: StockCategory;
+  unit: StockItem['unit'];
+  quantity: number;
+  minQuantity: number;
+}
+
+const SKU_PREFIX_BY_CATEGORY: Record<StockCategory, string> = {
+  chapa: 'CHP',
+  ferragem: 'FRG',
+  acessorio: 'ACC',
+};
+
+export async function createStockItem(input: CreateStockItemInput): Promise<StockItem> {
+  const name = input.name.trim();
+  if (!name) {
+    throw new DomainValidationError('Informe o nome do produto.');
+  }
+  if (!Number.isFinite(input.quantity) || input.quantity < 0) {
+    throw new DomainValidationError('A quantidade inicial deve ser maior ou igual a zero.');
+  }
+  if (!Number.isFinite(input.minQuantity) || input.minQuantity < 0) {
+    throw new DomainValidationError('O estoque mínimo deve ser maior ou igual a zero.');
+  }
+
+  const stock = loadCollection<StockItem>(STORAGE_KEYS.stock, createDemoStockSeed);
+  const rawSku = input.sku?.trim().toUpperCase() ?? '';
+  const sku =
+    rawSku ||
+    formatSequentialCode(
+      SKU_PREFIX_BY_CATEGORY[input.category],
+      stock.filter((s) => s.category === input.category).map((s) => s.sku),
+    );
+
+  if (stock.some((s) => s.sku.toUpperCase() === sku)) {
+    throw new DomainValidationError(`Já existe um produto cadastrado com o código ${sku}.`);
+  }
+
+  const created: StockItem = {
+    id: generateId('stock'),
+    sku,
+    name,
+    category: input.category,
+    unit: input.unit,
+    quantity: Number(input.quantity.toFixed(4)),
+    minQuantity: Number(input.minQuantity.toFixed(4)),
+    updatedAt: new Date().toISOString(),
+  };
+
+  stock.unshift(created);
+  saveCollection(STORAGE_KEYS.stock, stock);
+  return created;
 }
 
 export async function adjustStock(

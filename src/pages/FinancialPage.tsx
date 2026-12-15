@@ -1,5 +1,6 @@
 import { Plus, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { DailyStatementCard } from '../components/DailyStatementCard';
 import { Alert } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -14,12 +15,18 @@ import { CashFlowEntry, CashFlowType, FinancialSummary } from '../domain/types';
 import { cn } from '../lib/cn';
 
 interface FinancialPageProps {
+  companyName: string;
   cashFlow: CashFlowEntry[];
   summary: FinancialSummary;
   onAddEntry: (input: Omit<CashFlowEntry, 'id' | 'createdAt'>) => Promise<CashFlowEntry>;
 }
 
-export function FinancialPage({ cashFlow, summary, onAddEntry }: FinancialPageProps) {
+export function FinancialPage({
+  companyName,
+  cashFlow,
+  summary,
+  onAddEntry,
+}: FinancialPageProps) {
   const [typeFilter, setTypeFilter] = useState<'all' | CashFlowType>('all');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(cashFlow[0]?.id ?? null);
   const [isCreating, setIsCreating] = useState(false);
@@ -367,6 +374,9 @@ export function FinancialPage({ cashFlow, summary, onAddEntry }: FinancialPagePr
           )}
         </div>
       </div>
+
+      {/* DAILY STATEMENT & SHAREABLE IMAGE GENERATOR */}
+      <DailyStatementCard companyName={companyName} cashFlow={cashFlow} />
     </div>
   );
 }
